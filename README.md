@@ -69,6 +69,13 @@ Menu bar icon → **Open Dashboard**.
     value, rule generality); cards under 40 are hidden (restorable), the
     rest become lessons.
   - *Cards / vocabulary / quiz / speaking* as before, now keyboard-driven.
+- **Lists** — dictate list-like speech and get a structured list. With
+  **Smart lists** on (Settings → cleanup), dictating "grab three things:
+  milk for the cakes, eggs for breakfast, white bread" inserts as clean
+  bullets. The Lists tab holds named, checkable lists: create one, **add
+  by voice** (records a short window → transcribes → parses items + notes),
+  or check items off. Any History entry has **Save as list** to file its
+  text into a new list.
 - **Settings** — Lesson engine (Claude Opus 4.8 via your **Claude Code Max
   subscription** — headless `claude -p`, never an API key — or fully-local
   Ollama; "Connect & test" button verifies), text size, Whisper model,
@@ -78,7 +85,7 @@ Menu bar icon → **Open Dashboard**.
 
 | Where | Keys |
 |---|---|
-| Tabs | ⌘1 History · ⌘2 Learn · ⌘3 Settings |
+| Tabs | ⌘1 History · ⌘2 Learn · ⌘3 Lists · ⌘4 Settings |
 | Quiz / lesson exercises | 1–4 answer · ⏎ next |
 | Card practice | ␣ reveal · ⏎ got it · A again |
 | Speaking practice | R record/stop · ⏎ next · A retry |
@@ -122,6 +129,7 @@ Headless end-to-end test of every non-UI component
 cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
 .build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
+.build/debug/LocalWhisperFlow liststest               # list store CRUD + parser fallback
 .build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
 .build/debug/LocalWhisperFlow learntest               # store, stats, cards, quiz fallback
 .build/debug/LocalWhisperFlow quiztest                # LLM quiz generation

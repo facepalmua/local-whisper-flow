@@ -36,6 +36,10 @@ final class Settings: ObservableObject {
     @Published var styleGuide: String {
         didSet { UserDefaults.standard.set(styleGuide, forKey: "styleGuide") }
     }
+    /// Format dictated enumerations as Markdown bullet lists.
+    @Published var smartLists: Bool {
+        didSet { UserDefaults.standard.set(smartLists, forKey: "smartLists") }
+    }
     /// Practice reminders (the "push me" modal).
     @Published var practiceRemindersEnabled: Bool {
         didSet { UserDefaults.standard.set(practiceRemindersEnabled, forKey: "practiceRemindersEnabled") }
@@ -103,6 +107,7 @@ final class Settings: ObservableObject {
         focusTopics = d.string(forKey: "focusTopics")
             ?? "conditional sentences, business English vocabulary"
         language = d.string(forKey: "language") ?? "en"
+        smartLists = d.object(forKey: "smartLists") as? Bool ?? true
         practiceRemindersEnabled = d.object(forKey: "practiceRemindersEnabled") as? Bool ?? true
         practiceReminderHours = d.object(forKey: "practiceReminderHours") as? Double ?? 2
         learningEngine = d.string(forKey: "learningEngine") ?? "ollama"
