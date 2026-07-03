@@ -258,6 +258,20 @@ if args.count >= 2, args[1] == "learntest" {
             throw LWFError("recentQuizAccuracy wrong: \(String(describing: store.recentQuizAccuracy()))")
         }
         print("quiz log ✓")
+        // 12. B3: proficiency level estimate
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.9, mistakesPer100w: 2) == "B2" else { throw LWFError("level B2 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.4, mistakesPer100w: nil) == "A2" else { throw LWFError("level A2 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: nil, mistakesPer100w: 9) == "A2" else { throw LWFError("level A2 mistakes fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.7, mistakesPer100w: 5) == "B1" else { throw LWFError("level B1 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: nil, mistakesPer100w: nil) == "B1" else { throw LWFError("level default fail") }
+        print("proficiency level ✓")
+        // 13. B2: drill content loads and is well-formed
+        guard DrillContent.categories.count >= 5 else { throw LWFError("need >=5 drill categories") }
+        for c in DrillContent.categories {
+            guard !c.id.isEmpty, !c.name.isEmpty, !c.items.isEmpty else { throw LWFError("bad drill category \(c.id)") }
+            for it in c.items where it.target.isEmpty || it.ipa.isEmpty { throw LWFError("empty drill item in \(c.id)") }
+        }
+        print("drill content ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)

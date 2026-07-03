@@ -72,13 +72,14 @@ struct QuizService {
     /// `fallbackCards`: user's flashcards, used to build a deterministic local
     /// quiz when the LLM's output is unusable — the quiz never dead-ends.
     func generate(focusTopics: String, recentMistakes: [String], model: String,
-                  fallbackCards: [Flashcard] = []) async throws -> Quiz {
+                  fallbackCards: [Flashcard] = [], level: String = "B1") async throws -> Quiz {
         var user = "Focus topics: \(focusTopics)\n"
         if recentMistakes.isEmpty {
             user += "Past mistakes: (none recorded yet)"
         } else {
             user += "Past mistakes:\n" + recentMistakes.prefix(12).map { "- \($0)" }.joined(separator: "\n")
         }
+        user += "\n\nTarget CEFR level: \(level). Write questions at this level for a non-native speaker, and include 1-2 slightly harder 'stretch' questions."
 
         // Claude engine (subscription) first when selected.
         if Settings.shared.learningEngine == "claude" {
