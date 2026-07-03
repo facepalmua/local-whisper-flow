@@ -18,10 +18,41 @@ struct LearnView: View {
     @State private var building = false
     @State private var buildMessage: String?
     @State private var showHidden = false
+    @State private var dueCards: [Flashcard] = []
+    @State private var reviewing = false
+    @State private var drillStats: [(category: String, avgScore: Double, attempts: Int)] = []
+    @State private var openDrill: DrillCategory?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                // ── Due review banner ──
+                if !dueCards.isEmpty {
+                    Button { reviewing = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "rectangle.stack.badge.play.fill").font(.title3)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Review \(dueCards.count) due card\(dueCards.count == 1 ? "" : "s")")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("Spaced repetition keeps them in memory.").font(.caption).opacity(0.9)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }
+                        .foregroundStyle(.white)
+                        .padding(16)
+                        .background(
+                            LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                } else if let next = store?.nextDueDate() {
+                    Text("✓ All caught up — next review \(next, format: .relative(presentation: .named))")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 // ── Progress strip ──
                 if let s = stats { ProgressStripView(stats: s) }
 
@@ -229,6 +260,41 @@ struct LearnView: View {
                     .padding(6)
                 }
 
+                // ── Pronunciation drills ──
+                if PronunciationService.isAvailable {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("Pronunciation drills", systemImage: "waveform.badge.mic")
+                                .font(Theme.sectionTitle)
+                            Text("Say each word aloud; the app scores your pronunciation of sounds Ukrainian speakers find tricky.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            let recommended = recommendedCategory()
+                            Button {
+                                openDrill = recommended
+                            } label: {
+                                Label("Recommended: \(recommended.name)", systemImage: "sparkles")
+                            }
+                            .buttonStyle(LWFPrimaryButton())
+                            ForEach(DrillContent.categories) { cat in
+                                let stat = drillStats.first { $0.category == cat.id }
+                                HStack {
+                                    Button(cat.name) { openDrill = cat }
+                                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                                    Spacer()
+                                    if let stat {
+                                        Text("\(Int(stat.avgScore))% · \(stat.attempts)×")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("not tried").font(.caption).foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .padding(.vertical, 1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                    }
+                }
+
                 // ── Quiz ──
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
@@ -264,6 +330,21 @@ struct LearnView: View {
         .sheet(item: $openLesson, onDismiss: reload) { lesson in
             LessonDetailSheet(lesson: lesson, store: store)
         }
+        .sheet(isPresented: $reviewing, onDismiss: reload) {
+            DueReviewSheet(cards: dueCards, store: store)
+        }
+        .sheet(item: $openDrill, onDismiss: reload) { cat in
+            DrillSheet(category: cat, store: store)
+        }
+    }
+
+    private func recommendedCategory() -> DrillCategory {
+        // Weakest drilled category by avg score; else the first category.
+        if let worst = drillStats.min(by: { $0.avgScore < $1.avgScore }),
+           let cat = DrillContent.categories.first(where: { $0.id == worst.category }) {
+            return cat
+        }
+        return DrillContent.categories[0]
     }
 
     private func reload() {
@@ -274,6 +355,8 @@ struct LearnView: View {
             entries: orch.entries,
             practiceDates: store?.practiceDates() ?? [],
             lessonsCompleted: store?.lessonsCompletedCount() ?? 0)
+        dueCards = store?.dueCards() ?? []
+        drillStats = store?.drillStats() ?? []
     }
 
     private func boxBadge(_ box: Int) -> some View {
@@ -471,6 +554,7 @@ struct QuizSheet: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button("Close") {
+                    store?.logQuiz(correct: score, total: quiz?.questions.count ?? 0)
                     store?.logPractice(kind: "quiz")
                     dismiss()
                 }
@@ -492,11 +576,17 @@ struct QuizSheet: View {
         .task {
             do {
                 let mistakes = QuizService.mistakesFromHistory(orch.entries)
+                let level = ProficiencyLevel.estimate(
+                    quizAccuracy: store?.recentQuizAccuracy(),
+                    mistakesPer100w: ProgressStats.compute(
+                        entries: orch.entries, practiceDates: store?.practiceDates() ?? [],
+                        lessonsCompleted: 0).mistakesPer100w7d)
                 quiz = try await QuizService().generate(
                     focusTopics: Settings.shared.focusTopics,
                     recentMistakes: mistakes,
                     model: Settings.shared.ollamaModel,
-                    fallbackCards: fallbackCards)
+                    fallbackCards: fallbackCards,
+                    level: level)
                 phase = .question
             } catch {
                 phase = .failed(error.localizedDescription)
