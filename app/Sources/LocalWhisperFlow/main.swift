@@ -116,6 +116,38 @@ if args.count >= 2, args[1] == "claudetest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "liststest" {
+    do {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lwf-liststest-\(UUID().uuidString).sqlite").path
+        let store = try ListStore(path: tmp)
+        let lid = store.createList(name: "Grocery")
+        store.addItems(listID: lid, [("Milk", "for the cakes"), ("Eggs", "for breakfast"), ("White bread", nil)])
+        var items = store.items(listID: lid)
+        guard items.count == 3, items[0].text == "Milk", items[0].note == "for the cakes",
+              items[2].note == nil else { throw LWFError("addItems/items wrong: \(items)") }
+        guard items.map(\.position) == [0, 1, 2] else { throw LWFError("positions not ordered") }
+        store.toggleItem(id: items[0].id)
+        guard store.items(listID: lid)[0].done else { throw LWFError("toggle failed") }
+        let summary = store.lists().first { $0.id == lid }!
+        guard summary.itemCount == 3, summary.doneCount == 1 else { throw LWFError("summary counts wrong: \(summary)") }
+        store.reorder(listID: lid, orderedIDs: items.reversed().map(\.id))
+        items = store.items(listID: lid)
+        guard items[0].text == "White bread" else { throw LWFError("reorder failed: \(items.map(\.text))") }
+        store.deleteItem(id: items[0].id)
+        guard store.items(listID: lid).count == 2 else { throw LWFError("deleteItem failed") }
+        store.deleteList(id: lid)
+        guard store.lists().isEmpty else { throw LWFError("deleteList failed") }
+        try? FileManager.default.removeItem(atPath: tmp)
+        print("LIST STORE ✓")
+        // (Task 3 inserts the ListParser fallback assertions here.)
+        print("LIST TEST PASSED")
+        exit(0)
+    } catch {
+        print("LIST TEST FAILED: \(error.localizedDescription)")
+        exit(1)
+    }
+}
 if args.count >= 2, args[1] == "sm2test" {
     func approx(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
     let new = SM2State(intervalDays: 0, ease: 2.5, reps: 0, lapses: 0)
