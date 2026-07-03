@@ -13,7 +13,8 @@ struct DashboardView: View {
             List(selection: selection) {
                 Label("History", systemImage: "clock.arrow.circlepath").tag(0)
                 Label("Learn", systemImage: "graduationcap").tag(1)
-                Label("Settings", systemImage: "gearshape").tag(2)
+                Label("Lists", systemImage: "list.bullet").tag(2)
+                Label("Settings", systemImage: "gearshape").tag(3)
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
@@ -22,11 +23,12 @@ struct DashboardView: View {
             Group {
                 switch orch.dashboardTab {
                 case 1: LearnView()
-                case 2: SettingsTab()
+                case 2: ListsView()
+                case 3: SettingsTab()
                 default: HistoryTab()
                 }
             }
-            .navigationTitle(["History", "Learn", "Settings"][min(orch.dashboardTab, 2)])
+            .navigationTitle(["History", "Learn", "Lists", "Settings"][min(orch.dashboardTab, 3)])
         }
         .tint(Theme.accent)
         .environment(\.font, .system(size: Theme.baseSize))
@@ -117,6 +119,7 @@ struct HistoryTab: View {
 struct EntryDetailView: View {
     @EnvironmentObject var orch: Orchestrator
     let entry: HistoryEntry
+    @State private var savedListMessage: String?
 
     var feedback: CoachService.Feedback? { CoachService.decode(entry.coachJSON) }
 
@@ -193,6 +196,24 @@ struct EntryDetailView: View {
 
                 Spacer()
                 HStack {
+                    Button {
+                        Task {
+                            let parsed = await ListParser.parse(entry.cleanedText ?? entry.rawText)
+                            guard !parsed.items.isEmpty, let store = orch.listStore else {
+                                savedListMessage = "No list items found."; return
+                            }
+                            let name = parsed.name ?? "List"
+                            let id = store.createList(name: name)
+                            store.addItems(listID: id, parsed.items.map { ($0.text, $0.note) })
+                            savedListMessage = "✓ Saved \(parsed.items.count) to “\(name)”"
+                            orch.dashboardTab = 2
+                        }
+                    } label: {
+                        Label("Save as list", systemImage: "list.bullet.rectangle")
+                    }
+                    if let msg = savedListMessage {
+                        Text(msg).font(.caption).foregroundStyle(Theme.accent)
+                    }
                     Spacer()
                     Button(role: .destructive) {
                         orch.history?.delete(id: entry.id)
