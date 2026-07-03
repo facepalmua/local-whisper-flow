@@ -36,6 +36,37 @@ if args.count >= 4, args[1] == "prontest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "claudetest" {
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        guard let bin = ClaudeCodeEngine.findBinary() else {
+            print("CLAUDE TEST FAILED: claude CLI not found")
+            box.code = 1; sem.signal(); return
+        }
+        print("binary: \(bin)")
+        print("version: \(ClaudeCodeEngine.version() ?? "unknown")")
+        do {
+            let t0 = Date()
+            let out = try await ClaudeCodeEngine().complete(
+                system: "You reply with exactly what is asked, nothing else.",
+                user: "Reply with exactly: SUBSCRIPTION-OK")
+            print("round-trip: \(String(format: "%.1f", Date().timeIntervalSince(t0)))s")
+            guard out.contains("SUBSCRIPTION-OK") else {
+                print("CLAUDE TEST FAILED: unexpected output: \(out.prefix(120))")
+                box.code = 1; sem.signal(); return
+            }
+            print("CLAUDE TEST PASSED")
+            box.code = 0
+        } catch {
+            print("CLAUDE TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
