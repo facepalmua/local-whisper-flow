@@ -357,6 +357,8 @@ struct SettingsTab: View {
     @State private var availableLLMs: [String] = []
     @State private var restarting = false
     @State private var newAppName = ""
+    @State private var newReplaceKey = ""
+    @State private var newSnippetKey = ""
     @State private var connectMessage: String?
 
     var body: some View {
@@ -489,6 +491,58 @@ struct SettingsTab: View {
                 Text("When you dictate into a matching app, the cleanup adapts its tone automatically.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Text substitutions") {
+                Toggle("Spoken formatting commands", isOn: $settings.spokenFormatting)
+                Text("Say \"new line\", \"new paragraph\", or \"bullet point\" to add structure.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                Text("Replacements (fix mis-hearings)").font(.caption).foregroundStyle(.secondary)
+                ForEach(settings.replacements.keys.sorted(), id: \.self) { key in
+                    HStack {
+                        Text(key).frame(width: 110, alignment: .leading)
+                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                        TextField("replacement", text: Binding(
+                            get: { settings.replacements[key] ?? "" },
+                            set: { settings.replacements[key] = $0 }))
+                        Button { settings.replacements.removeValue(forKey: key) } label: {
+                            Image(systemName: "minus.circle")
+                        }.buttonStyle(.plain)
+                    }
+                }
+                HStack {
+                    TextField("Heard as (e.g. Alamo)", text: $newReplaceKey).frame(width: 160)
+                    Button("Add replacement") {
+                        let k = newReplaceKey.trimmingCharacters(in: .whitespaces)
+                        guard !k.isEmpty else { return }
+                        settings.replacements[k] = ""
+                        newReplaceKey = ""
+                    }
+                }
+
+                Text("Snippets (expand phrases)").font(.caption).foregroundStyle(.secondary)
+                ForEach(settings.snippets.keys.sorted(), id: \.self) { key in
+                    HStack {
+                        Text(key).frame(width: 110, alignment: .leading)
+                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                        TextField("expansion", text: Binding(
+                            get: { settings.snippets[key] ?? "" },
+                            set: { settings.snippets[key] = $0 }))
+                        Button { settings.snippets.removeValue(forKey: key) } label: {
+                            Image(systemName: "minus.circle")
+                        }.buttonStyle(.plain)
+                    }
+                }
+                HStack {
+                    TextField("Trigger (e.g. my email)", text: $newSnippetKey).frame(width: 160)
+                    Button("Add snippet") {
+                        let k = newSnippetKey.trimmingCharacters(in: .whitespaces)
+                        guard !k.isEmpty else { return }
+                        settings.snippets[k] = ""
+                        newSnippetKey = ""
+                    }
+                }
             }
 
             Section("Hotkey") {
