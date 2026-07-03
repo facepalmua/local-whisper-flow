@@ -226,6 +226,24 @@ if args.count >= 2, args[1] == "convtest" {
         print("CONV TEST FAILED: garbage should be nil"); exit(1)
     }
     print("CONV PARSE ✓")
+    // Optional live round-trip: `convtest live` — real engine, real reply.
+    if args.count >= 3, args[2] == "live" {
+        let sem = DispatchSemaphore(value: 0)
+        let box = ExitCodeBox()
+        Task.detached {
+            let engine = EngineRouter.current()
+            let reply = await ConversationService().reply(
+                history: [ConvTurn(role: .coach, text: "Hi! What did you do today?")],
+                userText: "I go to the store and buy some milk", topic: "Small talk", engine: engine)
+            print("LIVE (\(engine.name)) reply: \(reply.reply)")
+            if let c = reply.correction { print("LIVE correction: \(c.fixed) — \(c.note)") }
+            box.code = reply.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 1 : 0
+            sem.signal()
+        }
+        sem.wait()
+        print(box.code == 0 ? "CONV LIVE ✓\nCONV TEST PASSED" : "CONV TEST FAILED: empty live reply")
+        exit(box.code)
+    }
     print("CONV TEST PASSED")
     exit(0)
 }

@@ -52,6 +52,9 @@ Menu bar icon → **Open Dashboard**.
 - **History** — every dictation: raw transcript vs cleaned text, timings, the
   app it was typed into, and the **English Coach** panel: what you said,
   the correction, and a one-line explanation why. A 🎓 icon marks analyzed entries.
+  With **real-time coach nudges** on (Settings → cleanup), the single most useful
+  correction also flashes in the floating overlay right after your text lands
+  (English only, throttled to once per ~45 s). Toggle it off any time.
 - **Learn** — the learning phase:
   - *Review N due cards*: spaced repetition (SM-2). Cards you've missed
     resurface on a schedule; grade each **Again / Good / Easy** and the app
@@ -68,6 +71,11 @@ Menu bar icon → **Open Dashboard**.
     card on 4 criteria (repetition, real-mistake-vs-artifact, business
     value, rule generality); cards under 40 are hidden (restorable), the
     rest become lessons.
+  - *Conversation practice*: chat with your coach (Claude **Opus** via your Max
+    subscription when the lesson engine is Claude, else local Ollama). Pick a
+    topic, then speak or type; it replies naturally, ends with a question to keep
+    you going, and gently corrects one thing per turn. Corrections feed your
+    vocabulary and the session counts toward your streak.
   - *Cards / vocabulary / quiz / speaking* as before, now keyboard-driven.
 - **Lists** — dictate list-like speech and get a structured list. With
   **Smart lists** on (Settings → cleanup), dictating "grab three things:
@@ -130,6 +138,8 @@ cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
 .build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
 .build/debug/LocalWhisperFlow liststest               # list store CRUD + parser fallback
+.build/debug/LocalWhisperFlow nudgetest               # real-time nudge picker
+.build/debug/LocalWhisperFlow convtest [live]         # conversation prompt/parse (+ live round-trip)
 .build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
 .build/debug/LocalWhisperFlow learntest               # store, stats, cards, quiz fallback
 .build/debug/LocalWhisperFlow quiztest                # LLM quiz generation
