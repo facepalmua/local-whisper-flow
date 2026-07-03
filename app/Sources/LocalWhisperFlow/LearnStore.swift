@@ -12,6 +12,25 @@ struct Flashcard: Identifiable, Hashable {
     let topic: String        // "grammar" | "word choice" | quiz topic
     var box: Int             // 1…3
     var lastReview: Date?
+    var valueScore: Int?     // 0-100 AI curation score; nil = unscored; <40 = hidden
+    var scoreReason: String?
+    var topicTag: String?
+}
+
+/// AI-authored themed mini-lesson: rule explanation + linked cards + exercises.
+struct Lesson: Identifiable, Hashable {
+    let id: Int64
+    let created: Date
+    let title: String
+    let explanation: String
+    let exercisesJSON: String
+    let engine: String        // "claude" | "ollama" | "test"
+    var completedAt: Date?
+
+    var exercises: [QuizService.Question] {
+        guard let data = exercisesJSON.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([QuizService.Question].self, from: data)) ?? []
+    }
 }
 
 /// A word/phrase the user keeps getting wrong, with how often it happened.
@@ -68,6 +87,36 @@ final class LearnStore {
         guard sqlite3_exec(db, createVocab, nil, nil, nil) == SQLITE_OK else {
             throw LWFError("Cannot create vocab table: \(String(cString: sqlite3_errmsg(db)))")
         }
+        // v5 migrations — errors mean the column already exists.
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN value_score INTEGER;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN score_reason TEXT;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN topic_tag TEXT;", nil, nil, nil)
+        sqlite3_exec(db, """
+        CREATE TABLE IF NOT EXISTS lessons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created REAL NOT NULL,
+            title TEXT NOT NULL,
+            explanation TEXT NOT NULL,
+            exercises_json TEXT NOT NULL,
+            engine TEXT NOT NULL DEFAULT 'ollama',
+            completed_at REAL
+        );
+        """, nil, nil, nil)
+        sqlite3_exec(db, """
+        CREATE TABLE IF NOT EXISTS lesson_cards (
+            lesson_id INTEGER NOT NULL,
+            card_id INTEGER NOT NULL,
+            position INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (lesson_id, card_id)
+        );
+        """, nil, nil, nil)
+        sqlite3_exec(db, """
+        CREATE TABLE IF NOT EXISTS practice_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date REAL NOT NULL,
+            kind TEXT NOT NULL
+        );
+        """, nil, nil, nil)
     }
 
     // MARK: vocabulary
@@ -151,6 +200,163 @@ final class LearnStore {
         return added
     }
 
+    // MARK: v5 — curation
+
+    func setCardScore(id: Int64, score: Int, reason: String, topic: String) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "UPDATE cards SET value_score = ?, score_reason = ?, topic_tag = ? WHERE id = ?;"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int(stmt, 1, Int32(score))
+            sqlite3_bind_text(stmt, 2, reason, -1, Self.transient)
+            sqlite3_bind_text(stmt, 3, topic, -1, Self.transient)
+            sqlite3_bind_int64(stmt, 4, id)
+            sqlite3_step(stmt)
+        }
+    }
+
+    func resetCardScore(id: Int64) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "UPDATE cards SET value_score = NULL, score_reason = NULL WHERE id = ?;", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int64(stmt, 1, id)
+            sqlite3_step(stmt)
+        }
+    }
+
+    /// Cards the user should see: unscored, or scored ≥ 40.
+    func visibleCards() -> [Flashcard] {
+        all().filter { ($0.valueScore ?? 100) >= 40 }
+    }
+
+    /// AI-hidden cards (score < 40). Hidden, never deleted.
+    func hiddenCards() -> [Flashcard] {
+        all().filter { ($0.valueScore ?? 100) < 40 }
+    }
+
+    // MARK: v5 — lessons
+
+    @discardableResult
+    func addLesson(title: String, explanation: String, exercisesJSON: String,
+                   engine: String, cardIDs: [Int64]) -> Int64 {
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "INSERT INTO lessons (created, title, explanation, exercises_json, engine) VALUES (?,?,?,?,?);"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return -1 }
+            sqlite3_bind_double(stmt, 1, Date().timeIntervalSince1970)
+            sqlite3_bind_text(stmt, 2, title, -1, Self.transient)
+            sqlite3_bind_text(stmt, 3, explanation, -1, Self.transient)
+            sqlite3_bind_text(stmt, 4, exercisesJSON, -1, Self.transient)
+            sqlite3_bind_text(stmt, 5, engine, -1, Self.transient)
+            guard sqlite3_step(stmt) == SQLITE_DONE else { sqlite3_finalize(stmt); return -1 }
+            sqlite3_finalize(stmt)
+            let lid = sqlite3_last_insert_rowid(db)
+            for (i, cid) in cardIDs.enumerated() {
+                var link: OpaquePointer?
+                guard sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO lesson_cards (lesson_id, card_id, position) VALUES (?,?,?);", -1, &link, nil) == SQLITE_OK else { continue }
+                sqlite3_bind_int64(link, 1, lid)
+                sqlite3_bind_int64(link, 2, cid)
+                sqlite3_bind_int(link, 3, Int32(i))
+                sqlite3_step(link)
+                sqlite3_finalize(link)
+            }
+            return lid
+        }
+    }
+
+    func lessons() -> [Lesson] {
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "SELECT id, created, title, explanation, exercises_json, engine, completed_at FROM lessons ORDER BY completed_at IS NOT NULL, created DESC;"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+            var out: [Lesson] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                out.append(Lesson(
+                    id: sqlite3_column_int64(stmt, 0),
+                    created: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 1)),
+                    title: String(cString: sqlite3_column_text(stmt, 2)),
+                    explanation: String(cString: sqlite3_column_text(stmt, 3)),
+                    exercisesJSON: String(cString: sqlite3_column_text(stmt, 4)),
+                    engine: String(cString: sqlite3_column_text(stmt, 5)),
+                    completedAt: sqlite3_column_type(stmt, 6) == SQLITE_NULL
+                        ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6))
+                ))
+            }
+            return out
+        }
+    }
+
+    func lessonCards(lessonID: Int64) -> [Flashcard] {
+        let ids: [Int64] = queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "SELECT card_id FROM lesson_cards WHERE lesson_id = ? ORDER BY position;", -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int64(stmt, 1, lessonID)
+            var out: [Int64] = []
+            while sqlite3_step(stmt) == SQLITE_ROW { out.append(sqlite3_column_int64(stmt, 0)) }
+            return out
+        }
+        let byID = Dictionary(uniqueKeysWithValues: all().map { ($0.id, $0) })
+        return ids.compactMap { byID[$0] }
+    }
+
+    func completeLesson(id: Int64) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "UPDATE lessons SET completed_at = ? WHERE id = ?;", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_double(stmt, 1, Date().timeIntervalSince1970)
+            sqlite3_bind_int64(stmt, 2, id)
+            sqlite3_step(stmt)
+        }
+    }
+
+    /// Rebuild support: clears lessons + links (cards/scores untouched).
+    func deleteLessons() {
+        queue.sync {
+            sqlite3_exec(db, "DELETE FROM lesson_cards;", nil, nil, nil)
+            sqlite3_exec(db, "DELETE FROM lessons;", nil, nil, nil)
+        }
+    }
+
+    func lessonsCompletedCount() -> Int {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM lessons WHERE completed_at IS NOT NULL;", -1, &stmt, nil) == SQLITE_OK else { return 0 }
+            defer { sqlite3_finalize(stmt) }
+            return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : 0
+        }
+    }
+
+    // MARK: v5 — practice log
+
+    func logPractice(kind: String) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "INSERT INTO practice_log (date, kind) VALUES (?,?);", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_double(stmt, 1, Date().timeIntervalSince1970)
+            sqlite3_bind_text(stmt, 2, kind, -1, Self.transient)
+            sqlite3_step(stmt)
+        }
+    }
+
+    func practiceDates() -> [Date] {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "SELECT date FROM practice_log ORDER BY date DESC;", -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+            var out: [Date] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                out.append(Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0)))
+            }
+            return out
+        }
+    }
+
     deinit { sqlite3_close(db) }
 
     /// Insert a card; duplicates (same front+back) are silently ignored.
@@ -193,7 +399,8 @@ final class LearnStore {
         queue.sync {
             var stmt: OpaquePointer?
             let sql = """
-            SELECT id, created, front, back, explanation, topic, box, last_review
+            SELECT id, created, front, back, explanation, topic, box, last_review,
+                   value_score, score_reason, topic_tag
             FROM cards ORDER BY box ASC, COALESCE(last_review, 0) ASC;
             """
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
@@ -209,7 +416,11 @@ final class LearnStore {
                     topic: String(cString: sqlite3_column_text(stmt, 5)),
                     box: Int(sqlite3_column_int(stmt, 6)),
                     lastReview: sqlite3_column_type(stmt, 7) == SQLITE_NULL
-                        ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 7))
+                        ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 7)),
+                    valueScore: sqlite3_column_type(stmt, 8) == SQLITE_NULL
+                        ? nil : Int(sqlite3_column_int(stmt, 8)),
+                    scoreReason: sqlite3_column_text(stmt, 9).map { String(cString: $0) },
+                    topicTag: sqlite3_column_text(stmt, 10).map { String(cString: $0) }
                 ))
             }
             return out

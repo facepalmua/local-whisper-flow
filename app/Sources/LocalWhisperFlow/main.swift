@@ -96,6 +96,37 @@ if args.count >= 2, args[1] == "learntest" {
               PronounceSheet.wordMatch(target: "many pieces of advice", heard: "many advices") < 80
         else { throw LWFError("wordMatch scoring wrong") }
         print("speech match scoring ✓")
+        // 5. v5: curation scores hide low-value cards (never delete)
+        let all5 = store.all()
+        store.setCardScore(id: all5[0].id, score: 90, reason: "repeated pattern", topic: "past tense")
+        store.setCardScore(id: all5[1].id, score: 20, reason: "STT artifact", topic: "noise")
+        guard store.visibleCards().count == all5.count - 1,
+              store.hiddenCards().count == 1,
+              store.hiddenCards()[0].scoreReason == "STT artifact"
+        else { throw LWFError("curation visibility failed") }
+        store.resetCardScore(id: all5[1].id)
+        guard store.hiddenCards().isEmpty else { throw LWFError("resetCardScore failed") }
+        print("curation scores ✓")
+        // 6. v5: lessons CRUD
+        let exercises = """
+        [{"question":"Pick one","options":["a","b","c","d"],"answer_index":1,"explanation":"b is right"}]
+        """
+        let lid = store.addLesson(title: "Past Tenses", explanation: "Use simple past for finished actions.",
+                                  exercisesJSON: exercises, engine: "test",
+                                  cardIDs: [all5[0].id, all5[1].id])
+        guard let lesson = store.lessons().first, lesson.id == lid,
+              lesson.exercises.count == 1, lesson.exercises[0].options.count == 4,
+              store.lessonCards(lessonID: lid).count == 2, lesson.completedAt == nil
+        else { throw LWFError("lesson CRUD failed") }
+        store.completeLesson(id: lid)
+        guard store.lessons().first?.completedAt != nil,
+              store.lessonsCompletedCount() == 1
+        else { throw LWFError("completeLesson failed") }
+        print("lessons CRUD ✓")
+        // 7. v5: practice log
+        store.logPractice(kind: "cards")
+        guard store.practiceDates().count == 1 else { throw LWFError("practice log failed") }
+        print("practice log ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)
