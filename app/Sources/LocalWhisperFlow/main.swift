@@ -247,6 +247,31 @@ if args.count >= 2, args[1] == "convtest" {
     print("CONV TEST PASSED")
     exit(0)
 }
+if args.count >= 2, args[1] == "transformtest" {
+    // Replacements: case-insensitive, whole word.
+    guard DictationTransforms.applyMap("I use Alamo daily", ["Alamo": "Ollama"]) == "I use Ollama daily",
+          DictationTransforms.applyMap("i use alamo daily", ["Alamo": "Ollama"]) == "i use Ollama daily" else {
+        print("TRANSFORM TEST FAILED: replacements"); exit(1)
+    }
+    // Snippet expansion + longest-key-first precedence.
+    let m = DictationTransforms.applyMap("send my email now", ["email": "XXX", "my email": "me@x.com"])
+    guard m == "send me@x.com now" else { print("TRANSFORM TEST FAILED: precedence \(m)"); exit(1) }
+    // Spoken formatting.
+    guard DictationTransforms.applyFormatting("buy milk new line buy eggs new paragraph done")
+            == "buy milk\nbuy eggs\n\ndone" else {
+        print("TRANSFORM TEST FAILED: formatting newline/paragraph"); exit(1)
+    }
+    guard DictationTransforms.applyFormatting("groceries bullet point milk bullet point eggs")
+            == "groceries\n- milk\n- eggs" else {
+        print("TRANSFORM TEST FAILED: formatting bullets"); exit(1)
+    }
+    // Full pipeline.
+    let full = DictationTransforms.apply("I use Alamo new line send my email",
+        replacements: ["Alamo": "Ollama"], snippets: ["my email": "me@x.com"], formatting: true)
+    guard full == "I use Ollama\nsend me@x.com" else { print("TRANSFORM TEST FAILED: apply \(full)"); exit(1) }
+    print("TRANSFORM TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
