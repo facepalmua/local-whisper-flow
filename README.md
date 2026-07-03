@@ -120,6 +120,14 @@ Text substitutions):
   **"bullet point"** and the inserted text gets real structure. Toggle off any
   time. (Cleanup is told to preserve the line breaks you dictate.)
 
+### Speed
+
+- The Ollama model is kept **warm** (`keep_alive`) and pre-loaded when the app
+  starts, so dictations don't pay a cold-start reload.
+- **Short, clean phrases skip the LLM cleanup** and paste immediately (Settings →
+  "Skip cleanup for very short phrases"). Longer or filler-laden speech still
+  gets cleaned.
+
 ## Repository layout
 
 ```
@@ -152,6 +160,7 @@ cd app && swift build
 .build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
 .build/debug/LocalWhisperFlow liststest               # list store CRUD + parser fallback
 .build/debug/LocalWhisperFlow transformtest           # replacements/snippets/formatting
+.build/debug/LocalWhisperFlow cleanuptest             # skip-cleanup heuristic
 .build/debug/LocalWhisperFlow nudgetest               # real-time nudge picker
 .build/debug/LocalWhisperFlow convtest [live]         # conversation prompt/parse (+ live round-trip)
 .build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
