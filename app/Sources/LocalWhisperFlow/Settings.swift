@@ -60,6 +60,26 @@ final class Settings: ObservableObject {
     @Published var uiScale: Double {
         didSet { UserDefaults.standard.set(uiScale, forKey: "uiScale") }
     }
+    /// Always-applied text fixes: misheard phrase → correction.
+    @Published var replacements: [String: String] {
+        didSet {
+            if let data = try? JSONEncoder().encode(replacements) {
+                UserDefaults.standard.set(String(data: data, encoding: .utf8), forKey: "replacements")
+            }
+        }
+    }
+    /// Trigger phrase → expansion.
+    @Published var snippets: [String: String] {
+        didSet {
+            if let data = try? JSONEncoder().encode(snippets) {
+                UserDefaults.standard.set(String(data: data, encoding: .utf8), forKey: "snippets")
+            }
+        }
+    }
+    /// Honor spoken structural commands ("new line", "bullet point", …).
+    @Published var spokenFormatting: Bool {
+        didSet { UserDefaults.standard.set(spokenFormatting, forKey: "spokenFormatting") }
+    }
     /// Per-app tone rules: app name → style instruction.
     @Published var appStyles: [String: String] {
         didSet {
@@ -118,6 +138,14 @@ final class Settings: ObservableObject {
         learningEngine = d.string(forKey: "learningEngine") ?? "ollama"
         uiScale = d.object(forKey: "uiScale") as? Double ?? 1.15
         styleGuide = d.string(forKey: "styleGuide") ?? ""
+        spokenFormatting = d.object(forKey: "spokenFormatting") as? Bool ?? true
+        func decodeMap(_ key: String) -> [String: String] {
+            guard let raw = d.string(forKey: key), let data = raw.data(using: .utf8),
+                  let m = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+            return m
+        }
+        replacements = decodeMap("replacements")
+        snippets = decodeMap("snippets")
         if let raw = d.string(forKey: "appStyles"),
            let data = raw.data(using: .utf8),
            let dict = try? JSONDecoder().decode([String: String].self, from: data) {
