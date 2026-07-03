@@ -272,6 +272,24 @@ if args.count >= 2, args[1] == "transformtest" {
     print("TRANSFORM TEST PASSED")
     exit(0)
 }
+if args.count >= 2, args[1] == "cleanuptest" {
+    // Short + clean → skip (false).
+    guard CleanupPolicy.shouldClean("sounds good") == false,
+          CleanupPolicy.shouldClean("yes let's do that") == false else {
+        print("CLEANUP TEST FAILED: short+clean should skip"); exit(1)
+    }
+    // Short + filler → clean (true).
+    guard CleanupPolicy.shouldClean("um yeah") == true,
+          CleanupPolicy.shouldClean("i mean sure") == true else {
+        print("CLEANUP TEST FAILED: filler should clean"); exit(1)
+    }
+    // Long → clean (true).
+    guard CleanupPolicy.shouldClean("please send the report to the team by end of day today") == true else {
+        print("CLEANUP TEST FAILED: long should clean"); exit(1)
+    }
+    print("CLEANUP TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
