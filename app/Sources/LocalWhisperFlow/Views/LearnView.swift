@@ -22,6 +22,7 @@ struct LearnView: View {
     @State private var reviewing = false
     @State private var drillStats: [(category: String, avgScore: Double, attempts: Int)] = []
     @State private var openDrill: DrillCategory?
+    @State private var conversing = false
 
     var body: some View {
         ScrollView {
@@ -55,6 +56,19 @@ struct LearnView: View {
 
                 // ── Progress strip ──
                 if let s = stats { ProgressStripView(stats: s) }
+
+                // ── Conversation practice ──
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Conversation practice", systemImage: "bubble.left.and.bubble.right.fill")
+                            .font(Theme.sectionTitle)
+                        Text("Chat with your coach — it replies and corrects you gently.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Start conversation") { conversing = true }
+                            .buttonStyle(LWFPrimaryButton())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                }
 
                 // ── Lessons ──
                 GroupBox {
@@ -335,6 +349,9 @@ struct LearnView: View {
         }
         .sheet(item: $openDrill, onDismiss: reload) { cat in
             DrillSheet(category: cat, store: store)
+        }
+        .sheet(isPresented: $conversing, onDismiss: reload) {
+            ConversationView().environmentObject(orch)
         }
     }
 
