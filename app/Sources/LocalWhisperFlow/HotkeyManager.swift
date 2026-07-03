@@ -7,7 +7,10 @@ import IOKit.hidsystem
 /// 1. HOLD Right Option (⌥ᴿ, keyCode 61) or Right Control (⌃ᴿ, keyCode 62):
 ///    press = start, release = stop. Both are active so internal and external
 ///    keyboards are covered.
-/// 2. TOGGLE Shift+Caps Lock (keyCode 57): press once = start, again = stop.
+/// 2. COMMAND MODE — hold Right Control + Shift (⌃ᴿ+⇧) and speak an
+///    instruction; the spoken text transforms the current selection (or
+///    composes fresh text). Right Option is always plain dictation.
+/// 3. TOGGLE Shift+Caps Lock (keyCode 57): press once = start, again = stop.
 ///    Caps Lock only reports state *toggles* (no held-down semantics), so this
 ///    binding is a toggle. After each trigger we reset the OS caps-lock state
 ///    via IOKit so dictation doesn't leave CAPITALS typing enabled.
@@ -19,11 +22,11 @@ final class HotkeyManager {
     private var localMonitor: Any?
     private var isOptionDown = false
     private var isControlDown = false
-    private var bothWereDown = false // → command mode
+    private var commandArmed = false // Shift held during a Right-Control hold → command mode
     private var lastCapsTrigger = Date.distantPast
 
     var onPress: (() -> Void)?              // hold semantics (Right Option / Right Control)
-    var onRelease: ((_ commandMode: Bool) -> Void)?  // true if ⌥ᴿ+⌃ᴿ were held together
+    var onRelease: ((_ commandMode: Bool) -> Void)?  // true if ⌃ᴿ+⇧ were held
     var onToggle: (() -> Void)?             // toggle semantics (Shift+Caps Lock)
 
     func start() {
@@ -31,25 +34,34 @@ final class HotkeyManager {
             guard let self else { return }
             let mode = Settings.shared.hotkeyMode
 
+            // Arm command mode if Shift is added at any point while Right Control
+            // is held (covers both shift-then-control and control-then-shift).
+            if self.isControlDown, event.modifierFlags.contains(.shift) {
+                self.commandArmed = true
+            }
+
             switch event.keyCode {
-            case 61 where mode != "shiftCapsLock": // Right Option — hold to talk
+            case 61 where mode != "shiftCapsLock": // Right Option — hold to talk (always plain dictation)
                 let down = event.modifierFlags.contains(.option)
                 if down && !self.isOptionDown {
                     self.isOptionDown = true
-                    if self.isControlDown { self.bothWereDown = true } else { self.onPress?() }
+                    self.onPress?()
                 } else if !down && self.isOptionDown {
                     self.isOptionDown = false
-                    if !self.isControlDown { self.fireRelease() }
+                    self.onRelease?(false)
                 }
 
-            case 62 where mode != "shiftCapsLock": // Right Control — hold to talk
+            case 62 where mode != "shiftCapsLock": // Right Control — hold to talk; +Shift = command mode
                 let down = event.modifierFlags.contains(.control)
                 if down && !self.isControlDown {
                     self.isControlDown = true
-                    if self.isOptionDown { self.bothWereDown = true } else { self.onPress?() }
+                    self.commandArmed = event.modifierFlags.contains(.shift)
+                    self.onPress?()
                 } else if !down && self.isControlDown {
                     self.isControlDown = false
-                    if !self.isOptionDown { self.fireRelease() }
+                    let cmd = self.commandArmed
+                    self.commandArmed = false
+                    self.onRelease?(cmd)
                 }
 
             case 57 where mode != "rightOption": // Caps Lock — toggle, Shift required
@@ -73,14 +85,6 @@ final class HotkeyManager {
             handler(event)
             return event
         }
-    }
-
-    /// Release fires only when the LAST held trigger key goes up; command mode
-    /// is signaled when ⌥ᴿ and ⌃ᴿ were down simultaneously at any point.
-    private func fireRelease() {
-        let command = bothWereDown
-        bothWereDown = false
-        onRelease?(command)
     }
 
     func stop() {

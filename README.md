@@ -76,6 +76,14 @@ Menu bar icon → **Open Dashboard**.
 | Speaking practice | R record/stop · ⏎ next · A retry |
 | Any sheet | Esc close |
 
+### Dictation triggers
+
+- **Dictate**: hold **Right ⌥** or **Right ⌃**, speak, release.
+- **Command mode**: hold **Right ⌃ + Shift**, speak an instruction ("make
+  this more formal", "translate to English") — transforms the selected text,
+  or writes new text if nothing is selected.
+- Optional **Shift+Caps Lock** toggle (press once to start, again to stop).
+
 ## Repository layout
 
 ```

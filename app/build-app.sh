@@ -38,10 +38,10 @@ PLIST
 # login keychain) so TCC grants (Accessibility, Microphone) survive rebuilds.
 # Falls back to ad-hoc if the cert is missing.
 if security find-identity -p codesigning -v | grep -q "LocalWhisperFlow Dev"; then
-    codesign --force --deep -s "LocalWhisperFlow Dev" "$APP"
+    codesign --force -s "LocalWhisperFlow Dev" "$APP"  # no --deep: app has no nested code (--deep hangs for minutes)
 else
     echo "⚠ 'LocalWhisperFlow Dev' cert not found — ad-hoc signing (permissions reset each rebuild)"
-    codesign --force --deep -s - "$APP"
+    codesign --force -s - "$APP"
 fi
 
 echo "✓ Built $(cd .. && pwd)/LocalWhisperFlow.app"

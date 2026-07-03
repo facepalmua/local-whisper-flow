@@ -4,20 +4,55 @@ struct DashboardView: View {
     @EnvironmentObject var orch: Orchestrator
     @ObservedObject var settings = Settings.shared
 
+    private var selection: Binding<Int> {
+        Binding(get: { orch.dashboardTab }, set: { orch.dashboardTab = $0 })
+    }
+
     var body: some View {
-        TabView(selection: $orch.dashboardTab) {
-            HistoryTab()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(0)
-            LearnView()
-                .tabItem { Label("Learn", systemImage: "graduationcap") }
-                .tag(1)
-            SettingsTab()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(2)
+        NavigationSplitView {
+            List(selection: selection) {
+                Label("History", systemImage: "clock.arrow.circlepath").tag(0)
+                Label("Learn", systemImage: "graduationcap").tag(1)
+                Label("Settings", systemImage: "gearshape").tag(2)
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+            .safeAreaInset(edge: .top, spacing: 0) { sidebarHeader }
+        } detail: {
+            Group {
+                switch orch.dashboardTab {
+                case 1: LearnView()
+                case 2: SettingsTab()
+                default: HistoryTab()
+                }
+            }
+            .navigationTitle(["History", "Learn", "Settings"][min(orch.dashboardTab, 2)])
         }
-        .environment(\.font, .system(size: 14 * settings.uiScale))
-        .frame(minWidth: 760, minHeight: 480)
+        .tint(Theme.accent)
+        .environment(\.font, .system(size: Theme.baseSize))
+        .groupBoxStyle(LWFCardStyle())
+        .frame(minWidth: 880, minHeight: 580)
+    }
+
+    /// Branded header at the top of the sidebar with a live status line.
+    private var sidebarHeader: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(Theme.accent.gradient).frame(width: 30, height: 30)
+                Image(systemName: orch.status == .recording ? "mic.fill" : "waveform")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Whisper Flow").font(.system(size: 13, weight: .semibold))
+                Text(orch.serversReady ? "Ready" : "Starting…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(orch.status == .recording ? Theme.recording : .secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }
 
@@ -171,14 +206,14 @@ struct EntryDetailView: View {
     }
 
     func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
-                .font(.caption)
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
+                .kerning(0.5)
             content()
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                .font(Theme.scaled(14))
+                .lwfSurface()
         }
     }
 
@@ -188,9 +223,10 @@ struct EntryDetailView: View {
             Text(value).fontWeight(.medium)
         }
         .font(.caption)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.quaternary.opacity(0.5), in: Capsule())
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Theme.accent.opacity(0.10), in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.18)))
     }
 }
 
@@ -435,7 +471,7 @@ struct SettingsTab: View {
                 Text("Hold keys: keep pressed while speaking, release to insert. ⇧+⇪ toggle: press once to start, again to stop (Caps Lock state is auto-reset).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("COMMAND MODE: hold Right ⌥ AND Right ⌃ together, speak an instruction (\"make this more formal\", \"translate to English\"). It transforms the selected text — or writes new text if nothing is selected.")
+                Text("COMMAND MODE: hold Right ⌃ + Shift (⌃ᴿ+⇧), speak an instruction (\"make this more formal\", \"translate to English\"). It transforms the selected text — or writes new text if nothing is selected.")
                     .font(.caption)
                     .foregroundStyle(.teal)
             }
