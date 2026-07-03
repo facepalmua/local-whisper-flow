@@ -447,6 +447,8 @@ struct SettingsTab: View {
                 }
                 Toggle("Clean up transcripts (remove filler, fix grammar)", isOn: $settings.cleanupEnabled)
                 Toggle("Smart lists (format dictated lists as bullets)", isOn: $settings.smartLists)
+                Toggle("Skip cleanup for very short phrases (faster)", isOn: $settings.fastShortDictation)
+                    .disabled(!settings.cleanupEnabled)
                 Toggle("English coach (analyze my mistakes after each dictation)", isOn: $settings.coachEnabled)
                 Toggle("Real-time coach nudges", isOn: $settings.nudgeEnabled)
                     .disabled(!settings.coachEnabled)

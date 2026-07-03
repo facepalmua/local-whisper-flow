@@ -20,6 +20,10 @@ final class Settings: ObservableObject {
     @Published var nudgeEnabled: Bool {
         didSet { UserDefaults.standard.set(nudgeEnabled, forKey: "nudgeEnabled") }
     }
+    /// Skip the LLM cleanup for short, clean utterances (faster paste).
+    @Published var fastShortDictation: Bool {
+        didSet { UserDefaults.standard.set(fastShortDictation, forKey: "fastShortDictation") }
+    }
     /// "rightOption" (hold) | "shiftCapsLock" (toggle) | "both"
     @Published var hotkeyMode: String {
         didSet { UserDefaults.standard.set(hotkeyMode, forKey: "hotkeyMode") }
@@ -126,6 +130,7 @@ final class Settings: ObservableObject {
         cleanupEnabled = d.object(forKey: "cleanupEnabled") as? Bool ?? true
         coachEnabled = d.object(forKey: "coachEnabled") as? Bool ?? true
         nudgeEnabled = d.object(forKey: "nudgeEnabled") as? Bool ?? true
+        fastShortDictation = d.object(forKey: "fastShortDictation") as? Bool ?? true
         hotkeyMode = d.string(forKey: "hotkeyMode") ?? "both"
         customVocabulary = d.string(forKey: "customVocabulary")
             ?? "Ollama, qwen, Gemma, Whisper, Wispr Flow, LocalWhisperFlow, Clixsy, SEO, WordPress, Basecamp, SwiftUI"
