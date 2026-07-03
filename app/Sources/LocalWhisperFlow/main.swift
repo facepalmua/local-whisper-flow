@@ -176,6 +176,35 @@ if args.count >= 2, args[1] == "learntest" {
         store.logPractice(kind: "cards")
         guard store.practiceDates().count == 1 else { throw LWFError("practice log failed") }
         print("practice log ✓")
+        // 8. v5: progress stats (pure function, synthetic data)
+        let cal = Calendar.current
+        let now = Date()
+        func entry(daysAgo: Int, words: Int, mistakes: Int) -> HistoryEntry {
+            let text = Array(repeating: "word", count: words).joined(separator: " ")
+            let g = (0..<mistakes).map {
+                #"{"quote":"e\#($0)","correction":"c","explanation":"x"}"#
+            }.joined(separator: ",")
+            return HistoryEntry(id: Int64(daysAgo * 100 + words),
+                date: cal.date(byAdding: .day, value: -daysAgo, to: now)!,
+                rawText: text, cleanedText: nil, appName: nil, sttSeconds: 0,
+                llmSeconds: 0, audioPath: nil,
+                coachJSON: #"{"grammar":[\#(g)],"word_choice":[],"praise":""}"#,
+                pronJSON: nil)
+        }
+        let stats = ProgressStats.compute(
+            entries: [entry(daysAgo: 1, words: 100, mistakes: 4),
+                      entry(daysAgo: 2, words: 100, mistakes: 2),
+                      entry(daysAgo: 9, words: 100, mistakes: 8)],
+            practiceDates: [now, cal.date(byAdding: .day, value: -1, to: now)!],
+            lessonsCompleted: 3, now: now)
+        guard stats.wordsDictated7d == 200,
+              stats.mistakesPer100w7d == 3.0,
+              stats.mistakesPer100wPrev7d == 8.0,
+              stats.streakDays == 2,
+              stats.lessonsCompleted == 3,
+              stats.dailyRates14d.count == 14
+        else { throw LWFError("progress stats wrong: \(stats)") }
+        print("progress stats ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)
