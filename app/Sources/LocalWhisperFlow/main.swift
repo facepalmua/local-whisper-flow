@@ -266,6 +266,13 @@ struct LWFApp: App {
                 .onAppear { Orchestrator.shared.refreshHistory() }
         }
         .defaultSize(width: 860, height: 560)
+        .commands {
+            CommandMenu("Go") {
+                Button("History") { Orchestrator.shared.dashboardTab = 0 }.keyboardShortcut("1")
+                Button("Learn") { Orchestrator.shared.dashboardTab = 1 }.keyboardShortcut("2")
+                Button("Settings") { Orchestrator.shared.dashboardTab = 2 }.keyboardShortcut("3")
+            }
+        }
     }
 }
 

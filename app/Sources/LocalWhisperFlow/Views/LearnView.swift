@@ -12,10 +12,75 @@ struct LearnView: View {
     @State private var practicing = false
     @State private var speaking = false
     @State private var quizzing = false
+    @State private var lessons: [Lesson] = []
+    @State private var stats: ProgressStats?
+    @State private var openLesson: Lesson?
+    @State private var building = false
+    @State private var buildMessage: String?
+    @State private var showHidden = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                // ── Progress strip ──
+                if let s = stats { ProgressStripView(stats: s) }
+
+                // ── Lessons ──
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("My lessons", systemImage: "books.vertical")
+                            .font(.headline)
+                        Text("AI-curated mini-lessons built from your real mistakes: rule explanation, your cards, exercises.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Button {
+                                guard let store else { return }
+                                building = true
+                                buildMessage = nil
+                                Task {
+                                    do {
+                                        store.deleteLessons()
+                                        let r = try await LessonService().buildLessons(
+                                            store: store, history: orch.entries)
+                                        buildMessage = "Built \(r.lessonsBuilt) lesson\(r.lessonsBuilt == 1 ? "" : "s") with \(r.engineUsed == "claude" ? "Claude Opus 4.8" : "the local model") — \(r.hidden) low-value cards hidden."
+                                            + (r.notes.isEmpty ? "" : " (\(r.notes.joined(separator: "; ")))")
+                                    } catch {
+                                        buildMessage = error.localizedDescription
+                                    }
+                                    building = false
+                                    reload()
+                                }
+                            } label: {
+                                Label(building ? "Building…" : "Build my lessons",
+                                      systemImage: "wand.and.stars")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(building || cards.count < 3)
+                            if building { ProgressView().controlSize(.small) }
+                            Text("engine: \(Settings.shared.learningEngine == "claude" ? "Claude Opus 4.8 (subscription)" : "Local (Ollama)")")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let msg = buildMessage {
+                            Text(msg).font(.caption).foregroundStyle(.teal)
+                        }
+                        if cards.filter({ $0.valueScore == nil }).count >= 10 && !lessons.isEmpty {
+                            Text("💡 You have 10+ new unscored cards — rebuild your lessons to include them.")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                        if lessons.isEmpty {
+                            Text("No lessons yet — dictate a few sentences, then press Build.")
+                                .font(.caption).foregroundStyle(.tertiary)
+                        } else {
+                            LessonChipsSection(
+                                lessons: lessons,
+                                cardCount: { store?.lessonCards(lessonID: $0.id).count ?? 0 },
+                                onOpen: { openLesson = $0 })
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
                 // ── Flashcards ──
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
@@ -48,9 +113,15 @@ struct LearnView: View {
                         }
 
                         if !cards.isEmpty {
-                            ForEach(cards.prefix(30)) { card in
+                            ForEach(cards.filter { ($0.valueScore ?? 100) >= 40 }.prefix(30)) { card in
                                 HStack(alignment: .firstTextBaseline) {
                                     boxBadge(card.box)
+                                    if let vs = card.valueScore {
+                                        Text("\(vs)")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(vs >= 70 ? .green : .orange)
+                                            .help(card.scoreReason ?? "")
+                                    }
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 6) {
                                             Text(card.front).strikethrough().foregroundStyle(.red)
@@ -68,6 +139,30 @@ struct LearnView: View {
                                     .foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 2)
+                            }
+                        }
+                        let hidden = cards.filter { ($0.valueScore ?? 100) < 40 }
+                        if !hidden.isEmpty {
+                            DisclosureGroup(isExpanded: $showHidden) {
+                                ForEach(hidden) { card in
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text("\(card.front) → \(card.back)")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                            Text(card.scoreReason ?? "low value")
+                                                .font(.caption2).foregroundStyle(.tertiary)
+                                        }
+                                        Spacer()
+                                        Button("Restore") {
+                                            store?.resetCardScore(id: card.id)
+                                            reload()
+                                        }
+                                        .controlSize(.small)
+                                    }
+                                }
+                            } label: {
+                                Text("Low-value cards hidden by AI (\(hidden.count))")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -162,11 +257,19 @@ struct LearnView: View {
             QuizSheet(store: store, fallbackCards: cards)
                 .environmentObject(orch)
         }
+        .sheet(item: $openLesson, onDismiss: reload) { lesson in
+            LessonDetailSheet(lesson: lesson, store: store)
+        }
     }
 
     private func reload() {
         cards = store?.all() ?? []
         vocab = store?.allVocab() ?? []
+        lessons = store?.lessons() ?? []
+        stats = ProgressStats.compute(
+            entries: orch.entries,
+            practiceDates: store?.practiceDates() ?? [],
+            lessonsCompleted: store?.lessonsCompletedCount() ?? 0)
     }
 
     private func boxBadge(_ box: Int) -> some View {
@@ -221,7 +324,7 @@ struct PracticeSheet: View {
                 .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
 
                 if !revealed {
-                    Button("Show answer") { revealed = true }
+                    Button("Show answer  ␣") { revealed = true }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.space, modifiers: [])
                 } else {
@@ -229,12 +332,13 @@ struct PracticeSheet: View {
                         Button {
                             store?.review(id: card.id, gotIt: false)
                             advance()
-                        } label: { Label("Again", systemImage: "arrow.counterclockwise") }
+                        } label: { Label("Again  A", systemImage: "arrow.counterclockwise") }
+                        .keyboardShortcut("a", modifiers: [])
                         Button {
                             store?.review(id: card.id, gotIt: true)
                             gotItCount += 1
                             advance()
-                        } label: { Label("Got it", systemImage: "checkmark") }
+                        } label: { Label("Got it  ⏎", systemImage: "checkmark") }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.return, modifiers: [])
                     }
@@ -245,8 +349,12 @@ struct PracticeSheet: View {
                     .foregroundStyle(.teal)
                 Text("Session done — \(gotItCount)/\(cards.count) correct")
                     .font(.title3.weight(.medium))
-                Button("Close") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                Button("Close") {
+                    store?.logPractice(kind: "cards")
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.cancelAction)
             }
         }
         .padding(28)
@@ -303,6 +411,7 @@ struct QuizSheet: View {
                                 phase = .feedback
                             } label: {
                                 HStack {
+                                    Text("⟨\(i + 1)⟩").font(.caption).foregroundStyle(.secondary)
                                     Text(q.options[i]).frame(maxWidth: .infinity, alignment: .leading)
                                     if case .feedback = phase {
                                         if i == q.answer_index {
@@ -316,6 +425,7 @@ struct QuizSheet: View {
                                 .background(optionBackground(i, q: q), in: RoundedRectangle(cornerRadius: 8))
                             }
                             .buttonStyle(.plain)
+                            .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
                         }
                     }
                     .padding(.horizontal)
@@ -356,8 +466,12 @@ struct QuizSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Close") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                Button("Close") {
+                    store?.logPractice(kind: "quiz")
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.cancelAction)
 
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle")

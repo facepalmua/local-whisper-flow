@@ -26,6 +26,7 @@ final class Orchestrator: ObservableObject {
     @Published var lastError: String?
     @Published var entries: [HistoryEntry] = []
     @Published var serversReady = false
+    @Published var dashboardTab: Int = 0
 
     let settings = Settings.shared
     let servers = ServerManager()

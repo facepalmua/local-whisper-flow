@@ -41,11 +41,12 @@ struct PronounceSheet: View {
                         try? recorder.start()
                         phase = .recording
                     } label: {
-                        Label("Record", systemImage: "mic.fill")
+                        Label("Record  R", systemImage: "mic.fill")
                             .frame(width: 160)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
+                    .keyboardShortcut("r", modifiers: [])
 
                 case .recording:
                     Button {
@@ -63,10 +64,11 @@ struct PronounceSheet: View {
                             phase = .result(heard: heard, score: score)
                         }
                     } label: {
-                        Label("Stop — I said it", systemImage: "stop.fill")
+                        Label("Stop — I said it  R", systemImage: "stop.fill")
                             .frame(width: 160)
                     }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut("r", modifiers: [])
 
                 case .checking:
                     ProgressView()
@@ -82,7 +84,8 @@ struct PronounceSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     HStack(spacing: 12) {
-                        Button("Try again") { phase = .ready }
+                        Button("Try again  A") { phase = .ready }
+                            .keyboardShortcut("a", modifiers: [])
                         Button(index + 1 < cards.count ? "Next" : "Finish") {
                             index += 1
                             phase = .ready
@@ -106,6 +109,7 @@ struct PronounceSheet: View {
         .onDisappear {
             _ = recorder.stop()
             ReminderScheduler.markPracticed()
+            store?.logPractice(kind: "speaking")
         }
     }
 

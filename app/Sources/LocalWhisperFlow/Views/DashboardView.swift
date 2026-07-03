@@ -2,16 +2,21 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject var orch: Orchestrator
+    @ObservedObject var settings = Settings.shared
 
     var body: some View {
-        TabView {
+        TabView(selection: $orch.dashboardTab) {
             HistoryTab()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                .tag(0)
             LearnView()
                 .tabItem { Label("Learn", systemImage: "graduationcap") }
+                .tag(1)
             SettingsTab()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(2)
         }
+        .environment(\.font, .system(size: 14 * settings.uiScale))
         .frame(minWidth: 760, minHeight: 480)
     }
 }
@@ -292,9 +297,58 @@ struct SettingsTab: View {
     @State private var availableLLMs: [String] = []
     @State private var restarting = false
     @State private var newAppName = ""
+    @State private var connectMessage: String?
 
     var body: some View {
         Form {
+            Section("Lesson engine (learning intelligence)") {
+                Picker("Engine", selection: $settings.learningEngine) {
+                    Text("Claude Opus 4.8 — my subscription").tag("claude")
+                    Text("Local (Ollama) — fully offline").tag("ollama")
+                }
+                HStack {
+                    Button("Connect & test Claude") {
+                        connectMessage = "Testing…"
+                        Task.detached {
+                            let version = ClaudeCodeEngine.version()
+                            do {
+                                let out = try await ClaudeCodeEngine().complete(
+                                    system: "Reply with exactly what is asked.",
+                                    user: "Reply with exactly: OK")
+                                let ok = out.contains("OK")
+                                await MainActor.run {
+                                    if ok {
+                                        connectMessage = "✓ Connected — \(version ?? "Claude Code") via your subscription"
+                                        settings.learningEngine = "claude"
+                                    } else {
+                                        connectMessage = "Unexpected reply — try again"
+                                    }
+                                }
+                            } catch {
+                                await MainActor.run {
+                                    connectMessage = "✗ \(error.localizedDescription) — open Terminal, run `claude`, and log in once."
+                                }
+                            }
+                        }
+                    }
+                    if let msg = connectMessage {
+                        Text(msg).font(.caption)
+                            .foregroundStyle(msg.hasPrefix("✓") ? .green : .orange)
+                    }
+                }
+                Text("Claude engine sends your mistakes and transcript snippets to Anthropic for analysis and uses your Claude Max plan (never an API key). Dictation itself always stays on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Appearance") {
+                Picker("Text size", selection: $settings.uiScale) {
+                    Text("Comfortable").tag(1.0)
+                    Text("Large").tag(1.15)
+                    Text("Extra large").tag(1.3)
+                }
+                .pickerStyle(.segmented)
+            }
+
             Section("Speech to text (local whisper-server)") {
                 Picker("Whisper model", selection: $settings.whisperModel) {
                     Text("base.en — fastest").tag("base")
