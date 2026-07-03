@@ -43,6 +43,15 @@ final class Settings: ObservableObject {
     @Published var practiceReminderHours: Double {
         didSet { UserDefaults.standard.set(practiceReminderHours, forKey: "practiceReminderHours") }
     }
+    /// Which engine powers learning intelligence (lessons/quiz/coach).
+    /// "claude" = user's Claude Code Max subscription via headless CLI. Never an API key.
+    @Published var learningEngine: String {
+        didSet { UserDefaults.standard.set(learningEngine, forKey: "learningEngine") }
+    }
+    /// App-wide type scale: 1.0 Comfortable, 1.15 Large (default), 1.3 XL.
+    @Published var uiScale: Double {
+        didSet { UserDefaults.standard.set(uiScale, forKey: "uiScale") }
+    }
     /// Per-app tone rules: app name → style instruction.
     @Published var appStyles: [String: String] {
         didSet {
@@ -96,6 +105,8 @@ final class Settings: ObservableObject {
         language = d.string(forKey: "language") ?? "en"
         practiceRemindersEnabled = d.object(forKey: "practiceRemindersEnabled") as? Bool ?? true
         practiceReminderHours = d.object(forKey: "practiceReminderHours") as? Double ?? 2
+        learningEngine = d.string(forKey: "learningEngine") ?? "ollama"
+        uiScale = d.object(forKey: "uiScale") as? Double ?? 1.15
         styleGuide = d.string(forKey: "styleGuide") ?? ""
         if let raw = d.string(forKey: "appStyles"),
            let data = raw.data(using: .utf8),

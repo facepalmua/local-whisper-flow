@@ -58,6 +58,15 @@ struct CoachService {
     /// Ollama's JSON mode; others wrap output in ``` fences). Strategy:
     /// plain mode + tolerant extraction first, JSON mode as the retry.
     func analyze(transcript: String, model: String) async throws -> (Feedback, String, Double) {
+        // Claude engine (subscription) first when selected; local path is fallback.
+        if Settings.shared.learningEngine == "claude" {
+            if let raw = try? await ClaudeCodeEngine().complete(
+                system: Self.systemPrompt,
+                user: "<transcript>\n\(transcript)\n</transcript>"),
+               let (feedback, json) = Self.parseTolerantly(raw) {
+                return (feedback, json, 0)
+            }
+        }
         let user = "<transcript>\n\(transcript)\n</transcript>"
         var totalSeconds = 0.0
 
@@ -74,14 +83,7 @@ struct CoachService {
 
     /// Extract + repair a JSON object from messy LLM output.
     static func parseTolerantly(_ raw: String) -> (Feedback, String)? {
-        // Cut to the outermost { … } (drops ``` fences, prose, trailing padding).
-        guard let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
-              start < end else { return nil }
-        var json = String(raw[start...end])
-        // Repair trailing commas before ] or }.
-        json = json.replacingOccurrences(
-            of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
-        guard let data = json.data(using: .utf8),
+        guard let json = LLMJSON.extract(raw), let data = json.data(using: .utf8),
               let feedback = try? JSONDecoder().decode(Feedback.self, from: data) else {
             return nil
         }

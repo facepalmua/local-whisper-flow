@@ -36,6 +36,86 @@ if args.count >= 4, args[1] == "prontest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "lessontest" {
+    let engineArg = args.count >= 3 ? args[2] : "ollama"
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        do {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("lwf-lessontest-\(UUID().uuidString).sqlite").path
+            let store = try LearnStore(path: tmp)
+            // Seed: two clear rule topics, three cards each + occurrence counts.
+            let seed: [(String, String, String, String)] = [
+                ("I have went", "I went", "Simple past, not present perfect.", "grammar"),
+                ("she have went", "she went", "Simple past.", "grammar"),
+                ("we have went home", "we went home", "Simple past.", "grammar"),
+                ("advices", "advice", "Advice is uncountable.", "word choice"),
+                ("informations", "information", "Information is uncountable.", "word choice"),
+                ("furnitures", "furniture", "Furniture is uncountable.", "word choice"),
+            ]
+            for s in seed {
+                store.add(front: s.0, back: s.1, explanation: s.2, topic: s.3)
+                store.recordVocab(word: s.0, better: s.1, explanation: s.2, kind: s.3)
+            }
+            let engine: LearningEngine = engineArg == "claude" ? ClaudeCodeEngine() : OllamaEngine()
+            let result = try await LessonService().buildLessons(
+                store: store, history: [], engine: engine)
+            print("engine: \(result.engineUsed) | scored: \(result.scored) | hidden: \(result.hidden) | lessons: \(result.lessonsBuilt)")
+            result.notes.forEach { print("note: \($0)") }
+            guard result.scored >= 4 else { throw LWFError("too few cards scored (\(result.scored))") }
+            let lessons = store.lessons()
+            guard lessons.count >= 1 else { throw LWFError("no lessons built") }
+            for l in lessons {
+                guard !l.title.isEmpty, !l.explanation.isEmpty else { throw LWFError("empty lesson fields") }
+                guard l.exercises.allSatisfy({ $0.options.count == 4 && (0..<4).contains($0.answer_index) })
+                else { throw LWFError("invalid exercise shape in \(l.title)") }
+                guard !store.lessonCards(lessonID: l.id).isEmpty else { throw LWFError("lesson has no cards") }
+                print("lesson: \(l.title) (\(store.lessonCards(lessonID: l.id).count) cards, \(l.exercises.count) exercises)")
+            }
+            try? FileManager.default.removeItem(atPath: tmp)
+            print("LESSON TEST PASSED (engine \(result.engineUsed))")
+            box.code = 0
+        } catch {
+            print("LESSON TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
+if args.count >= 2, args[1] == "claudetest" {
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        guard let bin = ClaudeCodeEngine.findBinary() else {
+            print("CLAUDE TEST FAILED: claude CLI not found")
+            box.code = 1; sem.signal(); return
+        }
+        print("binary: \(bin)")
+        print("version: \(ClaudeCodeEngine.version() ?? "unknown")")
+        do {
+            let t0 = Date()
+            let out = try await ClaudeCodeEngine().complete(
+                system: "You reply with exactly what is asked, nothing else.",
+                user: "Reply with exactly: SUBSCRIPTION-OK")
+            print("round-trip: \(String(format: "%.1f", Date().timeIntervalSince(t0)))s")
+            guard out.contains("SUBSCRIPTION-OK") else {
+                print("CLAUDE TEST FAILED: unexpected output: \(out.prefix(120))")
+                box.code = 1; sem.signal(); return
+            }
+            print("CLAUDE TEST PASSED")
+            box.code = 0
+        } catch {
+            print("CLAUDE TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
@@ -65,6 +145,66 @@ if args.count >= 2, args[1] == "learntest" {
               PronounceSheet.wordMatch(target: "many pieces of advice", heard: "many advices") < 80
         else { throw LWFError("wordMatch scoring wrong") }
         print("speech match scoring ✓")
+        // 5. v5: curation scores hide low-value cards (never delete)
+        let all5 = store.all()
+        store.setCardScore(id: all5[0].id, score: 90, reason: "repeated pattern", topic: "past tense")
+        store.setCardScore(id: all5[1].id, score: 20, reason: "STT artifact", topic: "noise")
+        guard store.visibleCards().count == all5.count - 1,
+              store.hiddenCards().count == 1,
+              store.hiddenCards()[0].scoreReason == "STT artifact"
+        else { throw LWFError("curation visibility failed") }
+        store.resetCardScore(id: all5[1].id)
+        guard store.hiddenCards().isEmpty else { throw LWFError("resetCardScore failed") }
+        print("curation scores ✓")
+        // 6. v5: lessons CRUD
+        let exercises = """
+        [{"question":"Pick one","options":["a","b","c","d"],"answer_index":1,"explanation":"b is right"}]
+        """
+        let lid = store.addLesson(title: "Past Tenses", explanation: "Use simple past for finished actions.",
+                                  exercisesJSON: exercises, engine: "test",
+                                  cardIDs: [all5[0].id, all5[1].id])
+        guard let lesson = store.lessons().first, lesson.id == lid,
+              lesson.exercises.count == 1, lesson.exercises[0].options.count == 4,
+              store.lessonCards(lessonID: lid).count == 2, lesson.completedAt == nil
+        else { throw LWFError("lesson CRUD failed") }
+        store.completeLesson(id: lid)
+        guard store.lessons().first?.completedAt != nil,
+              store.lessonsCompletedCount() == 1
+        else { throw LWFError("completeLesson failed") }
+        print("lessons CRUD ✓")
+        // 7. v5: practice log
+        store.logPractice(kind: "cards")
+        guard store.practiceDates().count == 1 else { throw LWFError("practice log failed") }
+        print("practice log ✓")
+        // 8. v5: progress stats (pure function, synthetic data)
+        let cal = Calendar.current
+        let now = Date()
+        func entry(daysAgo: Int, words: Int, mistakes: Int) -> HistoryEntry {
+            let text = Array(repeating: "word", count: words).joined(separator: " ")
+            let g = (0..<mistakes).map {
+                #"{"quote":"e\#($0)","correction":"c","explanation":"x"}"#
+            }.joined(separator: ",")
+            return HistoryEntry(id: Int64(daysAgo * 100 + words),
+                date: cal.date(byAdding: .day, value: -daysAgo, to: now)!,
+                rawText: text, cleanedText: nil, appName: nil, sttSeconds: 0,
+                llmSeconds: 0, audioPath: nil,
+                coachJSON: #"{"grammar":[\#(g)],"word_choice":[],"praise":""}"#,
+                pronJSON: nil)
+        }
+        let stats = ProgressStats.compute(
+            entries: [entry(daysAgo: 1, words: 100, mistakes: 4),
+                      entry(daysAgo: 2, words: 100, mistakes: 2),
+                      entry(daysAgo: 9, words: 100, mistakes: 8)],
+            practiceDates: [now, cal.date(byAdding: .day, value: -1, to: now)!],
+            lessonsCompleted: 3, now: now)
+        guard stats.wordsDictated7d == 200,
+              stats.mistakesPer100w7d == 3.0,
+              stats.mistakesPer100wPrev7d == 8.0,
+              stats.streakDays == 2,
+              stats.lessonsCompleted == 3,
+              stats.dailyRates14d.count == 14
+        else { throw LWFError("progress stats wrong: \(stats)") }
+        print("progress stats ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)
@@ -126,6 +266,13 @@ struct LWFApp: App {
                 .onAppear { Orchestrator.shared.refreshHistory() }
         }
         .defaultSize(width: 860, height: 560)
+        .commands {
+            CommandMenu("Go") {
+                Button("History") { Orchestrator.shared.dashboardTab = 0 }.keyboardShortcut("1")
+                Button("Learn") { Orchestrator.shared.dashboardTab = 1 }.keyboardShortcut("2")
+                Button("Settings") { Orchestrator.shared.dashboardTab = 2 }.keyboardShortcut("3")
+            }
+        }
     }
 }
 

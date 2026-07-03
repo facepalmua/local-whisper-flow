@@ -52,9 +52,29 @@ Menu bar icon → **Open Dashboard**.
 - **History** — every dictation: raw transcript vs cleaned text, timings, the
   app it was typed into, and the **English Coach** panel: what you said,
   the correction, and a one-line explanation why. A 🎓 icon marks analyzed entries.
-- **Settings** — Whisper model (base = fastest / small = recommended),
-  Ollama model (any pulled model; gemma2:9b default), cleanup on/off,
-  coach on/off, permission status.
+- **Learn** — the learning phase:
+  - *Progress strip*: words dictated (7d), mistakes/100 words with trend,
+    day streak, lessons completed, 14-day mini chart.
+  - *My lessons*: AI-curated themed mini-lessons (rule explanation → your
+    cards → exercises → mark complete). "Build my lessons" scores every
+    card on 4 criteria (repetition, real-mistake-vs-artifact, business
+    value, rule generality); cards under 40 are hidden (restorable), the
+    rest become lessons.
+  - *Cards / vocabulary / quiz / speaking* as before, now keyboard-driven.
+- **Settings** — Lesson engine (Claude Opus 4.8 via your **Claude Code Max
+  subscription** — headless `claude -p`, never an API key — or fully-local
+  Ollama; "Connect & test" button verifies), text size, Whisper model,
+  Ollama model, cleanup/coach toggles, permission status.
+
+### Keyboard map
+
+| Where | Keys |
+|---|---|
+| Tabs | ⌘1 History · ⌘2 Learn · ⌘3 Settings |
+| Quiz / lesson exercises | 1–4 answer · ⏎ next |
+| Card practice | ␣ reveal · ⏎ got it · A again |
+| Speaking practice | R record/stop · ⏎ next · A retry |
+| Any sheet | Esc close |
 
 ## Repository layout
 
@@ -85,7 +105,12 @@ Headless end-to-end test of every non-UI component
 ```bash
 cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
-# exit 0 + JSON report = every stage passed
+.build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
+.build/debug/LocalWhisperFlow learntest               # store, stats, cards, quiz fallback
+.build/debug/LocalWhisperFlow quiztest                # LLM quiz generation
+.build/debug/LocalWhisperFlow lessontest ollama       # lesson curation, local engine
+.build/debug/LocalWhisperFlow lessontest claude       # lesson curation, Opus engine
+# exit 0 on each = every stage passed
 ```
 
 Test audio is generated with macOS TTS (`say`) — see `spike/testdata/`.
