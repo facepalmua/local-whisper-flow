@@ -233,6 +233,31 @@ if args.count >= 2, args[1] == "learntest" {
               stats.dailyRates14d.count == 14
         else { throw LWFError("progress stats wrong: \(stats)") }
         print("progress stats ✓")
+        // 9. B1: SM-2 scheduling + due queue
+        let allB = store.all()
+        guard store.dueCount() == allB.count else { throw LWFError("new cards should all be due (\(store.dueCount()) vs \(allB.count))") }
+        store.schedule(id: allB[0].id, grade: .good)
+        guard store.dueCount() == allB.count - 1 else { throw LWFError("good card should exit due set") }
+        let scheduled = store.all().first { $0.id == allB[0].id }!
+        guard let due = scheduled.dueAt, due > Date(), scheduled.reps == 1, scheduled.intervalDays >= 1 else {
+            throw LWFError("schedule(good) did not set future due_at/reps")
+        }
+        store.schedule(id: allB[0].id, grade: .again)
+        guard store.dueCount() == allB.count else { throw LWFError("again should return card to due set") }
+        print("spaced repetition ✓")
+        // 10. B2: drill log
+        store.logDrill(category: "th_voiceless", target: "think", score: 82)
+        store.logDrill(category: "th_voiceless", target: "thin", score: 60)
+        let dstat = store.drillStats().first { $0.category == "th_voiceless" }
+        guard let dstat, dstat.attempts == 2, abs(dstat.avgScore - 71) < 0.5 else { throw LWFError("drillStats wrong: \(String(describing: dstat))") }
+        print("drill log ✓")
+        // 11. B3: quiz log + accuracy
+        store.logQuiz(correct: 4, total: 5)
+        store.logQuiz(correct: 3, total: 5)
+        guard let acc = store.recentQuizAccuracy(), abs(acc - 0.7) < 0.001 else {
+            throw LWFError("recentQuizAccuracy wrong: \(String(describing: store.recentQuizAccuracy()))")
+        }
+        print("quiz log ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)
