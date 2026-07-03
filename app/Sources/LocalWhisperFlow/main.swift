@@ -116,6 +116,34 @@ if args.count >= 2, args[1] == "claudetest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "sm2test" {
+    func approx(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
+    let new = SM2State(intervalDays: 0, ease: 2.5, reps: 0, lapses: 0)
+    let g1 = SM2.next(new, grade: .good)
+    guard g1.reps == 1, approx(g1.intervalDays, 1), approx(g1.ease, 2.5) else {
+        print("SM2 TEST FAILED: good#1 \(g1)"); exit(1)
+    }
+    let g2 = SM2.next(g1, grade: .good)
+    guard g2.reps == 2, approx(g2.intervalDays, 6) else { print("SM2 TEST FAILED: good#2 \(g2)"); exit(1) }
+    let g3 = SM2.next(g2, grade: .good)
+    guard approx(g3.intervalDays, 15) else { print("SM2 TEST FAILED: good#3 \(g3)"); exit(1) }
+    let a1 = SM2.next(g3, grade: .again)
+    guard approx(a1.intervalDays, 1), a1.lapses == 1, approx(a1.ease, 2.3), a1.reps == 0 else {
+        print("SM2 TEST FAILED: again \(a1)"); exit(1)
+    }
+    let e1 = SM2.next(new, grade: .easy)
+    guard approx(e1.intervalDays, 4), approx(e1.ease, 2.65), e1.reps == 1 else {
+        print("SM2 TEST FAILED: easy#1 \(e1)"); exit(1)
+    }
+    var s = new
+    for _ in 0..<20 { s = SM2.next(s, grade: .again) }
+    guard s.ease >= 1.3 - 0.0001 else { print("SM2 TEST FAILED: ease floor \(s.ease)"); exit(1) }
+    var big = SM2State(intervalDays: 300, ease: 2.5, reps: 5, lapses: 0)
+    big = SM2.next(big, grade: .easy)
+    guard big.intervalDays <= 365 else { print("SM2 TEST FAILED: cap \(big.intervalDays)"); exit(1) }
+    print("SM2 TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
@@ -205,6 +233,45 @@ if args.count >= 2, args[1] == "learntest" {
               stats.dailyRates14d.count == 14
         else { throw LWFError("progress stats wrong: \(stats)") }
         print("progress stats ✓")
+        // 9. B1: SM-2 scheduling + due queue
+        let allB = store.all()
+        guard store.dueCount() == allB.count else { throw LWFError("new cards should all be due (\(store.dueCount()) vs \(allB.count))") }
+        store.schedule(id: allB[0].id, grade: .good)
+        guard store.dueCount() == allB.count - 1 else { throw LWFError("good card should exit due set") }
+        let scheduled = store.all().first { $0.id == allB[0].id }!
+        guard let due = scheduled.dueAt, due > Date(), scheduled.reps == 1, scheduled.intervalDays >= 1 else {
+            throw LWFError("schedule(good) did not set future due_at/reps")
+        }
+        store.schedule(id: allB[0].id, grade: .again)
+        guard store.dueCount() == allB.count else { throw LWFError("again should return card to due set") }
+        print("spaced repetition ✓")
+        // 10. B2: drill log
+        store.logDrill(category: "th_voiceless", target: "think", score: 82)
+        store.logDrill(category: "th_voiceless", target: "thin", score: 60)
+        let dstat = store.drillStats().first { $0.category == "th_voiceless" }
+        guard let dstat, dstat.attempts == 2, abs(dstat.avgScore - 71) < 0.5 else { throw LWFError("drillStats wrong: \(String(describing: dstat))") }
+        print("drill log ✓")
+        // 11. B3: quiz log + accuracy
+        store.logQuiz(correct: 4, total: 5)
+        store.logQuiz(correct: 3, total: 5)
+        guard let acc = store.recentQuizAccuracy(), abs(acc - 0.7) < 0.001 else {
+            throw LWFError("recentQuizAccuracy wrong: \(String(describing: store.recentQuizAccuracy()))")
+        }
+        print("quiz log ✓")
+        // 12. B3: proficiency level estimate
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.9, mistakesPer100w: 2) == "B2" else { throw LWFError("level B2 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.4, mistakesPer100w: nil) == "A2" else { throw LWFError("level A2 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: nil, mistakesPer100w: 9) == "A2" else { throw LWFError("level A2 mistakes fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: 0.7, mistakesPer100w: 5) == "B1" else { throw LWFError("level B1 fail") }
+        guard ProficiencyLevel.estimate(quizAccuracy: nil, mistakesPer100w: nil) == "B1" else { throw LWFError("level default fail") }
+        print("proficiency level ✓")
+        // 13. B2: drill content loads and is well-formed
+        guard DrillContent.categories.count >= 5 else { throw LWFError("need >=5 drill categories") }
+        for c in DrillContent.categories {
+            guard !c.id.isEmpty, !c.name.isEmpty, !c.items.isEmpty else { throw LWFError("bad drill category \(c.id)") }
+            for it in c.items where it.target.isEmpty || it.ipa.isEmpty { throw LWFError("empty drill item in \(c.id)") }
+        }
+        print("drill content ✓")
         try? FileManager.default.removeItem(atPath: tmp)
         print("LEARN TEST PASSED")
         exit(0)

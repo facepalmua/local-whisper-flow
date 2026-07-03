@@ -34,8 +34,8 @@ final class ReminderScheduler {
         guard now > d.double(forKey: Self.snoozeKey) else { return }
         let last = d.double(forKey: Self.lastPracticeKey)
         guard now - last > settings.practiceReminderHours * 3600 else { return }
-        let cards = learn?.all() ?? []
-        guard !cards.isEmpty else { return } // nothing to practice yet
+        let cards = learn?.dueCards() ?? []
+        guard !cards.isEmpty else { return } // nothing due right now
         show(cards: cards)
     }
 
@@ -99,7 +99,7 @@ struct ReminderPanelView: View {
         Group {
             if practicing {
                 VStack(spacing: 0) {
-                    PracticeSheet(cards: Array(cards.prefix(10)), store: store)
+                    DueReviewSheet(cards: Array(cards.prefix(20)), store: store)
                     // Embedded in a panel, PracticeSheet's own dismiss is inert —
                     // this button closes the panel and records the practice.
                     Button("Done — close") { onDone() }
@@ -110,7 +110,7 @@ struct ReminderPanelView: View {
                     Label("Practice time!", systemImage: "graduationcap.fill")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.teal)
-                    Text("You have \(cards.count) card\(cards.count == 1 ? "" : "s") waiting. Two minutes now beats zero minutes later. 💪")
+                    Text("\(cards.count) card\(cards.count == 1 ? "" : "s") due for review. Two minutes now beats zero minutes later. 💪")
                         .font(.callout)
                         .multilineTextAlignment(.center)
                     HStack(spacing: 10) {

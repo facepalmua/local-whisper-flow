@@ -15,6 +15,11 @@ struct Flashcard: Identifiable, Hashable {
     var valueScore: Int?     // 0-100 AI curation score; nil = unscored; <40 = hidden
     var scoreReason: String?
     var topicTag: String?
+    var dueAt: Date?
+    var intervalDays: Double = 0
+    var ease: Double = 2.5
+    var reps: Int = 0
+    var lapses: Int = 0
 }
 
 /// AI-authored themed mini-lesson: rule explanation + linked cards + exercises.
@@ -91,6 +96,25 @@ final class LearnStore {
         sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN value_score INTEGER;", nil, nil, nil)
         sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN score_reason TEXT;", nil, nil, nil)
         sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN topic_tag TEXT;", nil, nil, nil)
+        // B (learning-that-sticks) migrations.
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN due_at REAL;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN interval_days REAL NOT NULL DEFAULT 0;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN ease REAL NOT NULL DEFAULT 2.5;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN reps INTEGER NOT NULL DEFAULT 0;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE cards ADD COLUMN lapses INTEGER NOT NULL DEFAULT 0;", nil, nil, nil)
+        sqlite3_exec(db, """
+        CREATE TABLE IF NOT EXISTS drill_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL, target TEXT NOT NULL,
+            score INTEGER NOT NULL, date REAL NOT NULL
+        );
+        """, nil, nil, nil)
+        sqlite3_exec(db, """
+        CREATE TABLE IF NOT EXISTS quiz_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            correct INTEGER NOT NULL, total INTEGER NOT NULL, date REAL NOT NULL
+        );
+        """, nil, nil, nil)
         sqlite3_exec(db, """
         CREATE TABLE IF NOT EXISTS lessons (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -357,6 +381,107 @@ final class LearnStore {
         }
     }
 
+    // MARK: B1 — spaced repetition
+
+    /// Visible cards that are due (new = NULL due_at, or due_at <= now).
+    func dueCards(now: Date = Date()) -> [Flashcard] {
+        all().filter { ($0.valueScore ?? 100) >= 40 }
+            .filter { $0.dueAt == nil || $0.dueAt! <= now }
+            .sorted { ($0.dueAt ?? .distantPast) < ($1.dueAt ?? .distantPast) }
+    }
+
+    func dueCount(now: Date = Date()) -> Int { dueCards(now: now).count }
+
+    /// Soonest future due date across visible cards (for "come back in Xh").
+    func nextDueDate() -> Date? {
+        all().compactMap(\.dueAt).filter { $0 > Date() }.min()
+    }
+
+    func schedule(id: Int64, grade: SM2Grade, now: Date = Date()) {
+        guard let card = all().first(where: { $0.id == id }) else { return }
+        let next = SM2.next(
+            SM2State(intervalDays: card.intervalDays, ease: card.ease, reps: card.reps, lapses: card.lapses),
+            grade: grade)
+        // "Again" re-shows the card in the SAME session (Anki relearning): due
+        // immediately. Good/Easy schedule the real future interval.
+        let dueAt = grade == .again ? now : now.addingTimeInterval(next.intervalDays * 86400)
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "UPDATE cards SET interval_days=?, ease=?, reps=?, lapses=?, due_at=?, last_review=? WHERE id=?;"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_double(stmt, 1, next.intervalDays)
+            sqlite3_bind_double(stmt, 2, next.ease)
+            sqlite3_bind_int(stmt, 3, Int32(next.reps))
+            sqlite3_bind_int(stmt, 4, Int32(next.lapses))
+            sqlite3_bind_double(stmt, 5, dueAt.timeIntervalSince1970)
+            sqlite3_bind_double(stmt, 6, now.timeIntervalSince1970)
+            sqlite3_bind_int64(stmt, 7, id)
+            sqlite3_step(stmt)
+        }
+    }
+
+    // MARK: B2 — drill log
+
+    func logDrill(category: String, target: String, score: Int) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "INSERT INTO drill_log (category, target, score, date) VALUES (?,?,?,?);", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_text(stmt, 1, category, -1, Self.transient)
+            sqlite3_bind_text(stmt, 2, target, -1, Self.transient)
+            sqlite3_bind_int(stmt, 3, Int32(score))
+            sqlite3_bind_double(stmt, 4, Date().timeIntervalSince1970)
+            sqlite3_step(stmt)
+        }
+    }
+
+    func drillStats() -> [(category: String, avgScore: Double, attempts: Int)] {
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "SELECT category, AVG(score), COUNT(*) FROM drill_log GROUP BY category;"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+            var out: [(category: String, avgScore: Double, attempts: Int)] = []
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                out.append((category: String(cString: sqlite3_column_text(stmt, 0)),
+                            avgScore: sqlite3_column_double(stmt, 1),
+                            attempts: Int(sqlite3_column_int(stmt, 2))))
+            }
+            return out
+        }
+    }
+
+    // MARK: B3 — quiz log
+
+    func logQuiz(correct: Int, total: Int) {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "INSERT INTO quiz_log (correct, total, date) VALUES (?,?,?);", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int(stmt, 1, Int32(correct))
+            sqlite3_bind_int(stmt, 2, Int32(total))
+            sqlite3_bind_double(stmt, 3, Date().timeIntervalSince1970)
+            sqlite3_step(stmt)
+        }
+    }
+
+    /// Accuracy across the last N quizzes (0…1), or nil if none.
+    func recentQuizAccuracy(lastN: Int = 5) -> Double? {
+        queue.sync {
+            var stmt: OpaquePointer?
+            let sql = "SELECT correct, total FROM quiz_log ORDER BY date DESC LIMIT ?;"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int(stmt, 1, Int32(lastN))
+            var c = 0, t = 0
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                c += Int(sqlite3_column_int(stmt, 0)); t += Int(sqlite3_column_int(stmt, 1))
+            }
+            return t > 0 ? Double(c) / Double(t) : nil
+        }
+    }
+
     deinit { sqlite3_close(db) }
 
     /// Insert a card; duplicates (same front+back) are silently ignored.
@@ -400,7 +525,8 @@ final class LearnStore {
             var stmt: OpaquePointer?
             let sql = """
             SELECT id, created, front, back, explanation, topic, box, last_review,
-                   value_score, score_reason, topic_tag
+                   value_score, score_reason, topic_tag,
+                   due_at, interval_days, ease, reps, lapses
             FROM cards ORDER BY box ASC, COALESCE(last_review, 0) ASC;
             """
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
@@ -420,7 +546,13 @@ final class LearnStore {
                     valueScore: sqlite3_column_type(stmt, 8) == SQLITE_NULL
                         ? nil : Int(sqlite3_column_int(stmt, 8)),
                     scoreReason: sqlite3_column_text(stmt, 9).map { String(cString: $0) },
-                    topicTag: sqlite3_column_text(stmt, 10).map { String(cString: $0) }
+                    topicTag: sqlite3_column_text(stmt, 10).map { String(cString: $0) },
+                    dueAt: sqlite3_column_type(stmt, 11) == SQLITE_NULL
+                        ? nil : Date(timeIntervalSince1970: sqlite3_column_double(stmt, 11)),
+                    intervalDays: sqlite3_column_double(stmt, 12),
+                    ease: sqlite3_column_double(stmt, 13),
+                    reps: Int(sqlite3_column_int(stmt, 14)),
+                    lapses: Int(sqlite3_column_int(stmt, 15))
                 ))
             }
             return out
