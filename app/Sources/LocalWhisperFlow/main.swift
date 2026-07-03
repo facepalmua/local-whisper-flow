@@ -36,6 +36,55 @@ if args.count >= 4, args[1] == "prontest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "lessontest" {
+    let engineArg = args.count >= 3 ? args[2] : "ollama"
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        do {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("lwf-lessontest-\(UUID().uuidString).sqlite").path
+            let store = try LearnStore(path: tmp)
+            // Seed: two clear rule topics, three cards each + occurrence counts.
+            let seed: [(String, String, String, String)] = [
+                ("I have went", "I went", "Simple past, not present perfect.", "grammar"),
+                ("she have went", "she went", "Simple past.", "grammar"),
+                ("we have went home", "we went home", "Simple past.", "grammar"),
+                ("advices", "advice", "Advice is uncountable.", "word choice"),
+                ("informations", "information", "Information is uncountable.", "word choice"),
+                ("furnitures", "furniture", "Furniture is uncountable.", "word choice"),
+            ]
+            for s in seed {
+                store.add(front: s.0, back: s.1, explanation: s.2, topic: s.3)
+                store.recordVocab(word: s.0, better: s.1, explanation: s.2, kind: s.3)
+            }
+            let engine: LearningEngine = engineArg == "claude" ? ClaudeCodeEngine() : OllamaEngine()
+            let result = try await LessonService().buildLessons(
+                store: store, history: [], engine: engine)
+            print("engine: \(result.engineUsed) | scored: \(result.scored) | hidden: \(result.hidden) | lessons: \(result.lessonsBuilt)")
+            result.notes.forEach { print("note: \($0)") }
+            guard result.scored >= 4 else { throw LWFError("too few cards scored (\(result.scored))") }
+            let lessons = store.lessons()
+            guard lessons.count >= 1 else { throw LWFError("no lessons built") }
+            for l in lessons {
+                guard !l.title.isEmpty, !l.explanation.isEmpty else { throw LWFError("empty lesson fields") }
+                guard l.exercises.allSatisfy({ $0.options.count == 4 && (0..<4).contains($0.answer_index) })
+                else { throw LWFError("invalid exercise shape in \(l.title)") }
+                guard !store.lessonCards(lessonID: l.id).isEmpty else { throw LWFError("lesson has no cards") }
+                print("lesson: \(l.title) (\(store.lessonCards(lessonID: l.id).count) cards, \(l.exercises.count) exercises)")
+            }
+            try? FileManager.default.removeItem(atPath: tmp)
+            print("LESSON TEST PASSED (engine \(result.engineUsed))")
+            box.code = 0
+        } catch {
+            print("LESSON TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
 if args.count >= 2, args[1] == "claudetest" {
     let sem = DispatchSemaphore(value: 0)
     let box = ExitCodeBox()
