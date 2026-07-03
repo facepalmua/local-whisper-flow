@@ -107,6 +107,19 @@ Menu bar icon → **Open Dashboard**.
   or writes new text if nothing is selected.
 - Optional **Shift+Caps Lock** toggle (press once to start, again to stop).
 
+### Text power
+
+Every transcript runs through deterministic, offline transforms (Settings →
+Text substitutions):
+
+- **Replacements** — always-applied fixes for recurring mis-hearings (e.g.
+  "Alamo" → "Ollama"). Whole-phrase, case-insensitive.
+- **Snippets** — trigger phrase → expansion (e.g. "my work email" →
+  your address).
+- **Spoken formatting** — say **"new line"**, **"new paragraph"**, or
+  **"bullet point"** and the inserted text gets real structure. Toggle off any
+  time. (Cleanup is told to preserve the line breaks you dictate.)
+
 ## Repository layout
 
 ```
@@ -138,6 +151,7 @@ cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
 .build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
 .build/debug/LocalWhisperFlow liststest               # list store CRUD + parser fallback
+.build/debug/LocalWhisperFlow transformtest           # replacements/snippets/formatting
 .build/debug/LocalWhisperFlow nudgetest               # real-time nudge picker
 .build/debug/LocalWhisperFlow convtest [live]         # conversation prompt/parse (+ live round-trip)
 .build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
