@@ -143,7 +143,7 @@ final class Orchestrator: ObservableObject {
                 let c = try await ollama.cleanup(
                     transcript: stt.text, model: settings.ollamaModel,
                     appName: targetApp, appStyle: settings.style(forApp: targetApp),
-                    styleGuide: settings.styleGuide)
+                    styleGuide: settings.styleGuide, smartLists: settings.smartLists)
                 cleaned = c.text
                 llmSeconds = c.seconds
             }

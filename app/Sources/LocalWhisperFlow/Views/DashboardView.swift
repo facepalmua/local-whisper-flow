@@ -423,6 +423,7 @@ struct SettingsTab: View {
                     }
                 }
                 Toggle("Clean up transcripts (remove filler, fix grammar)", isOn: $settings.cleanupEnabled)
+                Toggle("Smart lists (format dictated lists as bullets)", isOn: $settings.smartLists)
                 Toggle("English coach (analyze my mistakes after each dictation)", isOn: $settings.coachEnabled)
                 TextField("Quiz focus topics", text: $settings.focusTopics)
             }
