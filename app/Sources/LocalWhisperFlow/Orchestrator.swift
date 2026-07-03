@@ -24,6 +24,7 @@ final class Orchestrator: ObservableObject {
     }
     private let overlay = OverlayController()
     @Published var lastError: String?
+    private var lastNudgeAt: Date?
     @Published var entries: [HistoryEntry] = []
     @Published var serversReady = false
     @Published var dashboardTab: Int = 0
@@ -241,6 +242,13 @@ final class Orchestrator: ObservableObject {
                 try history?.updateCoach(id: id, coachJSON: json)
                 learn?.recordVocab(from: feedback) // vocabulary grows automatically
                 refreshHistory()
+
+                // Real-time nudge: flash the top correction, throttled to 45s.
+                if settings.nudgeEnabled, let nudge = NudgePicker.pick(feedback),
+                   lastNudgeAt.map({ Date().timeIntervalSince($0) > 45 }) ?? true {
+                    lastNudgeAt = Date()
+                    overlay.showNudge(nudge)
+                }
             } catch {
                 // Coach failures are non-fatal; surface quietly.
                 lastError = "Coach: \(error.localizedDescription)"
