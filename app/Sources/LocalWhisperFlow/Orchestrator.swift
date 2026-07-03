@@ -88,6 +88,7 @@ final class Orchestrator: ObservableObject {
             }
             serversReady = true
             status = .idle
+            Task { await ollama.warmUp(model: settings.ollamaModel) }
         }
     }
 
@@ -146,7 +147,8 @@ final class Orchestrator: ObservableObject {
 
             var cleaned: String?
             var llmSeconds = 0.0
-            if settings.cleanupEnabled {
+            if settings.cleanupEnabled,
+               (settings.fastShortDictation ? CleanupPolicy.shouldClean(text) : true) {
                 status = .cleaning
                 let c = try await ollama.cleanup(
                     transcript: text, model: settings.ollamaModel,
