@@ -136,13 +136,7 @@ struct QuizService {
     }
 
     static func parseTolerantly(_ raw: String) -> Quiz? {
-        guard let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
-              start < end else { return nil }
-        var json = String(raw[start...end])
-        json = json.replacingOccurrences(
-            of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
-        guard let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Quiz.self, from: data)
+        LLMJSON.decode(raw)
     }
 
     /// Pull "wrong → right" strings out of history coach findings for the prompt.

@@ -74,14 +74,7 @@ struct CoachService {
 
     /// Extract + repair a JSON object from messy LLM output.
     static func parseTolerantly(_ raw: String) -> (Feedback, String)? {
-        // Cut to the outermost { … } (drops ``` fences, prose, trailing padding).
-        guard let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
-              start < end else { return nil }
-        var json = String(raw[start...end])
-        // Repair trailing commas before ] or }.
-        json = json.replacingOccurrences(
-            of: #",\s*([\]}])"#, with: "$1", options: .regularExpression)
-        guard let data = json.data(using: .utf8),
+        guard let json = LLMJSON.extract(raw), let data = json.data(using: .utf8),
               let feedback = try? JSONDecoder().decode(Feedback.self, from: data) else {
             return nil
         }
