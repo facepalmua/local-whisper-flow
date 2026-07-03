@@ -139,20 +139,26 @@ final class Orchestrator: ObservableObject {
                 return
             }
 
+            // Deterministic dictation transforms (fixes, snippets, formatting).
+            let text = DictationTransforms.apply(
+                stt.text, replacements: settings.replacements,
+                snippets: settings.snippets, formatting: settings.spokenFormatting)
+
             var cleaned: String?
             var llmSeconds = 0.0
             if settings.cleanupEnabled {
                 status = .cleaning
                 let c = try await ollama.cleanup(
-                    transcript: stt.text, model: settings.ollamaModel,
+                    transcript: text, model: settings.ollamaModel,
                     appName: targetApp, appStyle: settings.style(forApp: targetApp),
-                    styleGuide: settings.styleGuide, smartLists: settings.smartLists)
+                    styleGuide: settings.styleGuide, smartLists: settings.smartLists,
+                    preserveStructure: text.contains("\n"))
                 cleaned = c.text
                 llmSeconds = c.seconds
             }
 
             status = .injecting
-            let toInsert = cleaned ?? stt.text
+            let toInsert = cleaned ?? text
             if let err = TextInjector.inject(toInsert) {
                 lastError = err // still record history below
             } else {
@@ -164,15 +170,15 @@ final class Orchestrator: ObservableObject {
             try? FileManager.default.moveItem(at: wav, to: audioURL)
 
             let id = try history?.insert(
-                raw: stt.text, cleaned: cleaned, appName: targetApp,
+                raw: text, cleaned: cleaned, appName: targetApp,
                 sttSeconds: stt.seconds, llmSeconds: llmSeconds, audioPath: audioURL.path
             )
             refreshHistory()
             status = .idle
 
             // Coach only understands English — skip for e.g. Ukrainian dictation.
-            if settings.coachEnabled, let id, Self.isMostlyEnglish(stt.text) {
-                runCoach(id: id, transcript: stt.text)
+            if settings.coachEnabled, let id, Self.isMostlyEnglish(text) {
+                runCoach(id: id, transcript: text)
             }
         } catch {
             try? FileManager.default.removeItem(at: wav)

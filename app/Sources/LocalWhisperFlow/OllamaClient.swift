@@ -64,8 +64,12 @@ struct OllamaClient {
     /// user's personal writing style, always applied.
     func cleanup(transcript: String, model: String,
                  appName: String? = nil, appStyle: String? = nil,
-                 styleGuide: String = "", smartLists: Bool = false) async throws -> Result {
+                 styleGuide: String = "", smartLists: Bool = false,
+                 preserveStructure: Bool = false) async throws -> Result {
         var system = Self.cleanupSystemPrompt
+        if preserveStructure {
+            system += "\n\nKeep all existing line breaks and list structure exactly as given; do not merge lines."
+        }
         if smartLists {
             system += "\n\nIf the speaker is clearly enumerating multiple distinct items (a list of things, steps, or things to buy/do), format the result as a Markdown list: an optional short lead-in line ending with a colon, then one \"- item\" per line. If they gave a reason or detail for an item, append it as \" — note\". Otherwise return normal prose. Do not invent items."
         }
