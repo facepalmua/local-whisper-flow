@@ -38,6 +38,7 @@ final class Orchestrator: ObservableObject {
     private let stream = StreamManager()
     private(set) var history: HistoryStore?
     private(set) var learn: LearnStore?
+    private(set) var listStore: ListStore?
     let reminder = ReminderScheduler()
     private var targetApp: String?
 
@@ -53,6 +54,7 @@ final class Orchestrator: ObservableObject {
             lastError = "History DB failed: \(error.localizedDescription)"
         }
         learn = try? LearnStore()
+        listStore = try? ListStore()
         refreshHistory()
         reminder.start(learn: learn)
 
