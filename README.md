@@ -25,10 +25,18 @@ Pasteboard + Cmd+V into the frontmost app
 History (SQLite) → background English-coach pass → Dashboard
 ```
 
-## One-time setup (~2 minutes)
+## Installation
 
-Dependencies are already installed (`brew install whisper-cpp ollama`,
-models pulled, whisper models in `~/Library/Application Support/LocalWhisperFlow/models/`).
+**Fresh install?** See **[INSTALL.md](INSTALL.md)** — a step-by-step guide designed to be
+run by an AI coding agent (Claude Code, etc.). Clone this repo, open it with your agent,
+and ask it to *"install this app following INSTALL.md"*; it handles the dependencies,
+model downloads, and build, and walks you through the macOS permission steps. (You can also
+follow INSTALL.md by hand.)
+
+The quick version: `brew install whisper-cpp ollama` → `ollama pull gemma2:9b` → download a
+whisper model into `~/Library/Application Support/LocalWhisperFlow/models/` → `./app/build-app.sh`.
+
+## One-time setup (once dependencies are installed)
 
 1. **Launch** — double-click `LocalWhisperFlow.app` (or `open LocalWhisperFlow.app`).
    A mic icon appears in the menu bar. The app starts whisper-server and Ollama
