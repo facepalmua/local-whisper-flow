@@ -28,6 +28,8 @@ struct OllamaClient {
         var payload: [String: Any] = [
             "model": model,
             "stream": false,
+            // Keep the model resident so the next dictation isn't a cold load.
+            "keep_alive": "30m",
             // num_predict: explicit generous cap — some Ollama builds default
             // low in JSON mode and silently truncate, breaking JSON parsing.
             "options": ["temperature": 0.1, "num_predict": 2048],
@@ -56,6 +58,21 @@ struct OllamaClient {
             throw LWFError("ollama returned unexpected JSON")
         }
         return Result(text: content.trimmingCharacters(in: .whitespacesAndNewlines), seconds: dt)
+    }
+
+    /// Load the model into memory ahead of the first dictation so it isn't a
+    /// cold start. Best-effort; failures are ignored.
+    func warmUp(model: String) async {
+        let payload: [String: Any] = [
+            "model": model, "prompt": " ", "stream": false,
+            "keep_alive": "30m", "options": ["num_predict": 1],
+        ]
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        req.timeoutInterval = 120
+        _ = try? await URLSession.shared.data(for: req)
     }
 
     /// Cleanup pass. Transcript is wrapped in a delimiter block so dictated
