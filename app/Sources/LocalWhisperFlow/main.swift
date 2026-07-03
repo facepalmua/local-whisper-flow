@@ -116,6 +116,34 @@ if args.count >= 2, args[1] == "claudetest" {
     sem.wait()
     exit(box.code)
 }
+if args.count >= 2, args[1] == "sm2test" {
+    func approx(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
+    let new = SM2State(intervalDays: 0, ease: 2.5, reps: 0, lapses: 0)
+    let g1 = SM2.next(new, grade: .good)
+    guard g1.reps == 1, approx(g1.intervalDays, 1), approx(g1.ease, 2.5) else {
+        print("SM2 TEST FAILED: good#1 \(g1)"); exit(1)
+    }
+    let g2 = SM2.next(g1, grade: .good)
+    guard g2.reps == 2, approx(g2.intervalDays, 6) else { print("SM2 TEST FAILED: good#2 \(g2)"); exit(1) }
+    let g3 = SM2.next(g2, grade: .good)
+    guard approx(g3.intervalDays, 15) else { print("SM2 TEST FAILED: good#3 \(g3)"); exit(1) }
+    let a1 = SM2.next(g3, grade: .again)
+    guard approx(a1.intervalDays, 1), a1.lapses == 1, approx(a1.ease, 2.3), a1.reps == 0 else {
+        print("SM2 TEST FAILED: again \(a1)"); exit(1)
+    }
+    let e1 = SM2.next(new, grade: .easy)
+    guard approx(e1.intervalDays, 4), approx(e1.ease, 2.65), e1.reps == 1 else {
+        print("SM2 TEST FAILED: easy#1 \(e1)"); exit(1)
+    }
+    var s = new
+    for _ in 0..<20 { s = SM2.next(s, grade: .again) }
+    guard s.ease >= 1.3 - 0.0001 else { print("SM2 TEST FAILED: ease floor \(s.ease)"); exit(1) }
+    var big = SM2State(intervalDays: 300, ease: 2.5, reps: 5, lapses: 0)
+    big = SM2.next(big, grade: .easy)
+    guard big.intervalDays <= 365 else { print("SM2 TEST FAILED: cap \(big.intervalDays)"); exit(1) }
+    print("SM2 TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
