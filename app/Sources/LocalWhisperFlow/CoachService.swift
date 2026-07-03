@@ -58,6 +58,15 @@ struct CoachService {
     /// Ollama's JSON mode; others wrap output in ``` fences). Strategy:
     /// plain mode + tolerant extraction first, JSON mode as the retry.
     func analyze(transcript: String, model: String) async throws -> (Feedback, String, Double) {
+        // Claude engine (subscription) first when selected; local path is fallback.
+        if Settings.shared.learningEngine == "claude" {
+            if let raw = try? await ClaudeCodeEngine().complete(
+                system: Self.systemPrompt,
+                user: "<transcript>\n\(transcript)\n</transcript>"),
+               let (feedback, json) = Self.parseTolerantly(raw) {
+                return (feedback, json, 0)
+            }
+        }
         let user = "<transcript>\n\(transcript)\n</transcript>"
         var totalSeconds = 0.0
 

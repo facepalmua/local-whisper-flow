@@ -80,6 +80,17 @@ struct QuizService {
             user += "Past mistakes:\n" + recentMistakes.prefix(12).map { "- \($0)" }.joined(separator: "\n")
         }
 
+        // Claude engine (subscription) first when selected.
+        if Settings.shared.learningEngine == "claude" {
+            if let raw = try? await ClaudeCodeEngine().complete(system: Self.systemPrompt, user: user),
+               let quiz = Self.parseTolerantly(raw) {
+                let valid = quiz.questions.filter {
+                    $0.options.count == 4 && (0..<4).contains($0.answer_index) && !$0.question.isEmpty
+                }
+                if valid.count >= 3 { return Quiz(questions: Array(valid.prefix(5))) }
+            }
+        }
+
         // Tolerant strategy: plain, then two JSON-mode retries. A malformed
         // question is DROPPED, not fatal — we accept any 3+ valid questions.
         for jsonMode in [false, true, true] {
