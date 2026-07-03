@@ -402,7 +402,9 @@ final class LearnStore {
         let next = SM2.next(
             SM2State(intervalDays: card.intervalDays, ease: card.ease, reps: card.reps, lapses: card.lapses),
             grade: grade)
-        let dueAt = now.addingTimeInterval(next.intervalDays * 86400)
+        // "Again" re-shows the card in the SAME session (Anki relearning): due
+        // immediately. Good/Easy schedule the real future interval.
+        let dueAt = grade == .again ? now : now.addingTimeInterval(next.intervalDays * 86400)
         queue.sync {
             var stmt: OpaquePointer?
             let sql = "UPDATE cards SET interval_days=?, ease=?, reps=?, lapses=?, due_at=?, last_review=? WHERE id=?;"
