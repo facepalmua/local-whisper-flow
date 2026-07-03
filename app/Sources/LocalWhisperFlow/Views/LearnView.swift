@@ -29,7 +29,7 @@ struct LearnView: View {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("My lessons", systemImage: "books.vertical")
-                            .font(.headline)
+                            .font(Theme.sectionTitle)
                         Text("AI-curated mini-lessons built from your real mistakes: rule explanation, your cards, exercises.")
                             .font(.caption).foregroundStyle(.secondary)
                         HStack {
@@ -54,7 +54,7 @@ struct LearnView: View {
                                 Label(building ? "Building…" : "Build my lessons",
                                       systemImage: "wand.and.stars")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(LWFPrimaryButton())
                             .disabled(building || cards.count < 3)
                             if building { ProgressView().controlSize(.small) }
                             Text("engine: \(Settings.shared.learningEngine == "claude" ? "Claude Opus 4.8 (subscription)" : "Local (Ollama)")")
@@ -85,31 +85,33 @@ struct LearnView: View {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("My mistake cards", systemImage: "rectangle.on.rectangle.angled")
-                            .font(.headline)
+                            .font(Theme.sectionTitle)
                         Text("Flashcards created from mistakes the coach found in your dictations. Box 3 = almost learned.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
                         HStack {
-                            Button("Create cards from my mistakes") {
-                                let added = store?.generateFromHistory(orch.entries) ?? 0
-                                generateMessage = added > 0
-                                    ? "Added \(added) new card\(added == 1 ? "" : "s")."
-                                    : "No new mistakes found — dictate more, or you already have cards for everything."
-                                reload()
-                            }
                             Button("Practice (\(cards.count))") { practicing = true }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(LWFPrimaryButton())
                                 .disabled(cards.isEmpty)
                             Button {
                                 speaking = true
                             } label: {
                                 Label("Speak the cards", systemImage: "mic.badge.plus")
                             }
+                            .buttonStyle(LWFSecondaryButton())
                             .disabled(cards.isEmpty)
+                            Button("Create cards from mistakes") {
+                                let added = store?.generateFromHistory(orch.entries) ?? 0
+                                generateMessage = added > 0
+                                    ? "Added \(added) new card\(added == 1 ? "" : "s")."
+                                    : "No new mistakes found — dictate more, or you already have cards for everything."
+                                reload()
+                            }
+                            .buttonStyle(LWFSecondaryButton())
                         }
                         if let msg = generateMessage {
-                            Text(msg).font(.caption).foregroundStyle(.teal)
+                            Text(msg).font(.caption).foregroundStyle(Theme.accent)
                         }
 
                         if !cards.isEmpty {
@@ -174,7 +176,7 @@ struct LearnView: View {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("My vocabulary", systemImage: "text.book.closed")
-                            .font(.headline)
+                            .font(Theme.sectionTitle)
                         Text("Words and phrases you misuse, collected automatically from every dictation. ×N = how often it happened.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -186,9 +188,10 @@ struct LearnView: View {
                                 : "All vocabulary words already have cards."
                             reload()
                         }
+                        .buttonStyle(LWFSecondaryButton())
                         .disabled(vocab.isEmpty)
                         if let msg = lessonMessage {
-                            Text(msg).font(.caption).foregroundStyle(.teal)
+                            Text(msg).font(.caption).foregroundStyle(Theme.accent)
                         }
 
                         if vocab.isEmpty {
@@ -230,19 +233,20 @@ struct LearnView: View {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Practice quiz", systemImage: "checklist")
-                            .font(.headline)
+                            .font(Theme.sectionTitle)
                         Text("5 questions built from your focus topics (set in Settings: \"\(Settings.shared.focusTopics)\") and your real past mistakes.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Start a quiz") { quizzing = true }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(LWFPrimaryButton())
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(6)
                 }
             }
-            .padding(20)
+            .padding(24)
         }
+        .background(Theme.canvas)
         .onAppear {
             if store == nil { store = try? LearnStore() }
             reload()

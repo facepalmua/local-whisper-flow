@@ -31,6 +31,8 @@ struct DashboardView: View {
         .tint(Theme.accent)
         .environment(\.font, .system(size: Theme.baseSize))
         .groupBoxStyle(LWFCardStyle())
+        .buttonBorderShape(.capsule)
+        .preferredColorScheme(.light)
         .frame(minWidth: 880, minHeight: 580)
     }
 
@@ -200,9 +202,10 @@ struct EntryDetailView: View {
                     }
                 }
             }
-            .padding(20)
+            .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .background(Theme.canvas)
     }
 
     func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {

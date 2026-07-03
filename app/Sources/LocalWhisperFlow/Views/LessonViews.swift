@@ -7,23 +7,34 @@ struct LessonChipsSection: View {
     let onOpen: (Lesson) -> Void
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
             ForEach(lessons) { lesson in
                 Button { onOpen(lesson) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: lesson.completedAt != nil
-                                  ? "checkmark.seal.fill" : "book.closed.fill")
-                                .foregroundStyle(lesson.completedAt != nil ? .green : .teal)
-                            Text(lesson.title).fontWeight(.semibold).lineLimit(1)
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill((lesson.completedAt != nil ? Color.green : Theme.accent).opacity(0.14))
+                                .frame(width: 40, height: 40)
+                            Image(systemName: lesson.completedAt != nil ? "checkmark.seal.fill" : "book.closed.fill")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(lesson.completedAt != nil ? .green : Theme.accent)
                         }
-                        Text("\(cardCount(lesson)) cards · \(lesson.exercises.count) exercises · \(lesson.engine == "claude" ? "Opus" : "local")")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lesson.title)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                            Text("\(cardCount(lesson)) cards · \(lesson.exercises.count) exercises")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textMuted)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .padding(10)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.05)))
+                    .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
                 }
                 .buttonStyle(.plain)
             }
