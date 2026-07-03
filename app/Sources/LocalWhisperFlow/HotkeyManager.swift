@@ -1,0 +1,104 @@
+import AppKit
+import IOKit
+import IOKit.hidsystem
+
+/// Dictation triggers (configurable in Settings):
+///
+/// 1. HOLD Right Option (⌥ᴿ, keyCode 61) or Right Control (⌃ᴿ, keyCode 62):
+///    press = start, release = stop. Both are active so internal and external
+///    keyboards are covered.
+/// 2. TOGGLE Shift+Caps Lock (keyCode 57): press once = start, again = stop.
+///    Caps Lock only reports state *toggles* (no held-down semantics), so this
+///    binding is a toggle. After each trigger we reset the OS caps-lock state
+///    via IOKit so dictation doesn't leave CAPITALS typing enabled.
+///
+/// Uses NSEvent global+local flagsChanged monitors (same pattern as the
+/// handsfree/foxsay reference apps).
+final class HotkeyManager {
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var isOptionDown = false
+    private var isControlDown = false
+    private var bothWereDown = false // → command mode
+    private var lastCapsTrigger = Date.distantPast
+
+    var onPress: (() -> Void)?              // hold semantics (Right Option / Right Control)
+    var onRelease: ((_ commandMode: Bool) -> Void)?  // true if ⌥ᴿ+⌃ᴿ were held together
+    var onToggle: (() -> Void)?             // toggle semantics (Shift+Caps Lock)
+
+    func start() {
+        let handler: (NSEvent) -> Void = { [weak self] event in
+            guard let self else { return }
+            let mode = Settings.shared.hotkeyMode
+
+            switch event.keyCode {
+            case 61 where mode != "shiftCapsLock": // Right Option — hold to talk
+                let down = event.modifierFlags.contains(.option)
+                if down && !self.isOptionDown {
+                    self.isOptionDown = true
+                    if self.isControlDown { self.bothWereDown = true } else { self.onPress?() }
+                } else if !down && self.isOptionDown {
+                    self.isOptionDown = false
+                    if !self.isControlDown { self.fireRelease() }
+                }
+
+            case 62 where mode != "shiftCapsLock": // Right Control — hold to talk
+                let down = event.modifierFlags.contains(.control)
+                if down && !self.isControlDown {
+                    self.isControlDown = true
+                    if self.isOptionDown { self.bothWereDown = true } else { self.onPress?() }
+                } else if !down && self.isControlDown {
+                    self.isControlDown = false
+                    if !self.isOptionDown { self.fireRelease() }
+                }
+
+            case 57 where mode != "rightOption": // Caps Lock — toggle, Shift required
+                guard event.modifierFlags.contains(.shift) else { return }
+                // Debounce: our own IOKit caps-reset can echo a flagsChanged
+                // for keyCode 57 while Shift is still held — ignore it.
+                guard Date().timeIntervalSince(self.lastCapsTrigger) > 0.4 else { return }
+                self.lastCapsTrigger = Date()
+                // Undo the caps-lock state change this keypress just caused.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+                    Self.setCapsLockState(on: false)
+                }
+                self.onToggle?()
+
+            default:
+                break
+            }
+        }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: handler)
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+            handler(event)
+            return event
+        }
+    }
+
+    /// Release fires only when the LAST held trigger key goes up; command mode
+    /// is signaled when ⌥ᴿ and ⌃ᴿ were down simultaneously at any point.
+    private func fireRelease() {
+        let command = bothWereDown
+        bothWereDown = false
+        onRelease?(command)
+    }
+
+    func stop() {
+        if let m = globalMonitor { NSEvent.removeMonitor(m) }
+        if let m = localMonitor { NSEvent.removeMonitor(m) }
+        globalMonitor = nil
+        localMonitor = nil
+    }
+
+    /// Force the OS caps-lock modifier state via IOKit HID.
+    static func setCapsLockState(on: Bool) {
+        var connect: io_connect_t = 0
+        let service = IOServiceGetMatchingService(
+            kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+        guard service != 0 else { return }
+        defer { IOObjectRelease(service) }
+        guard IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &connect) == KERN_SUCCESS else { return }
+        defer { IOServiceClose(connect) }
+        IOHIDSetModifierLockState(connect, Int32(kIOHIDCapsLockState), on)
+    }
+}

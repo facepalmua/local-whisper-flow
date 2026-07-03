@@ -1,0 +1,151 @@
+import AppKit
+import SwiftUI
+
+// Entry point. `LocalWhisperFlow selftest <file.wav>` runs the headless
+// pipeline test and exits; anything else starts the menu-bar app.
+
+let args = CommandLine.arguments
+if args.count >= 3, args[1] == "selftest" {
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        box.code = await SelfTest.run(wavPath: args[2])
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
+if args.count >= 4, args[1] == "prontest" {
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        do {
+            let (analysis, _) = try await PronunciationService().analyze(
+                audioPath: args[2], transcript: args[3], model: Settings.shared.ollamaModel)
+            print("overall: \(analysis.overall)/100")
+            for w in analysis.words { print("  \(w.word) /\(w.expected)/ → \(w.score)%") }
+            print("tips: \(analysis.tips ?? "-")")
+            print("PRONUNCIATION TEST PASSED")
+            box.code = 0
+        } catch {
+            print("PRONUNCIATION TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
+if args.count >= 2, args[1] == "learntest" {
+    // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
+    do {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lwf-learntest-\(UUID().uuidString).sqlite").path
+        let store = try LearnStore(path: tmp)
+        // 1. Vocab upsert + occurrence bump
+        store.recordVocab(word: "I have went", better: "I went", explanation: "Simple past.", kind: "grammar")
+        store.recordVocab(word: "I have went", better: "I went", explanation: "Simple past.", kind: "grammar")
+        store.recordVocab(word: "advices", better: "advice", explanation: "Uncountable.", kind: "word choice")
+        store.recordVocab(word: "for discuss", better: "to discuss", explanation: "Infinitive.", kind: "word choice")
+        let vocab = store.allVocab()
+        guard vocab.count == 3 else { throw LWFError("expected 3 vocab entries, got \(vocab.count)") }
+        guard vocab.first?.occurrences == 2 else { throw LWFError("occurrence bump failed") }
+        print("vocab: 3 entries, top occurs ×\(vocab.first!.occurrences) ✓")
+        // 2. Lesson → cards
+        let added = store.createLesson(from: vocab)
+        guard added == 3, store.all().count == 3 else { throw LWFError("lesson→cards failed (\(added))") }
+        print("lesson: \(added) cards created ✓")
+        // 3. Fallback quiz from those cards
+        guard let quiz = QuizService.fallbackQuiz(cards: store.all()), quiz.questions.count >= 3,
+              quiz.questions.allSatisfy({ $0.options.count == 4 && (0..<4).contains($0.answer_index) })
+        else { throw LWFError("fallback quiz invalid") }
+        print("fallback quiz: \(quiz.questions.count) valid questions ✓")
+        // 4. Speech-match scoring
+        guard PronounceSheet.wordMatch(target: "I went to the office", heard: "i went to the office.") == 100,
+              PronounceSheet.wordMatch(target: "many pieces of advice", heard: "many advices") < 80
+        else { throw LWFError("wordMatch scoring wrong") }
+        print("speech match scoring ✓")
+        try? FileManager.default.removeItem(atPath: tmp)
+        print("LEARN TEST PASSED")
+        exit(0)
+    } catch {
+        print("LEARN TEST FAILED: \(error.localizedDescription)")
+        exit(1)
+    }
+}
+if args.count >= 2, args[1] == "quiztest" {
+    let sem = DispatchSemaphore(value: 0)
+    let box = ExitCodeBox()
+    Task.detached {
+        do {
+            let quiz = try await QuizService().generate(
+                focusTopics: Settings.shared.focusTopics,
+                recentMistakes: ["said \"I have went\", correct is \"I went\"",
+                                 "said \"many good advices\", better is \"a lot of good advice\""],
+                model: Settings.shared.ollamaModel)
+            for (i, q) in quiz.questions.enumerated() {
+                print("Q\(i + 1): \(q.question)")
+                for (j, opt) in q.options.enumerated() {
+                    print("   \(j == q.answer_index ? "✓" : "·") \(opt)")
+                }
+                print("   → \(q.explanation)")
+            }
+            print("QUIZ TEST PASSED (\(quiz.questions.count) questions)")
+            box.code = 0
+        } catch {
+            print("QUIZ TEST FAILED: \(error.localizedDescription)")
+            box.code = 1
+        }
+        sem.signal()
+    }
+    sem.wait()
+    exit(box.code)
+}
+
+LWFApp.main()
+
+final class ExitCodeBox: @unchecked Sendable {
+    var code: Int32 = 1
+}
+
+struct LWFApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuBarView()
+                .environmentObject(Orchestrator.shared)
+        } label: {
+            MenuBarLabel()
+        }
+        .menuBarExtraStyle(.window)
+
+        Window("LocalWhisperFlow", id: "dashboard") {
+            DashboardView()
+                .environmentObject(Orchestrator.shared)
+                .onAppear { Orchestrator.shared.refreshHistory() }
+        }
+        .defaultSize(width: 860, height: 560)
+    }
+}
+
+/// Separate view so the menu-bar icon re-renders when status changes.
+struct MenuBarLabel: View {
+    @ObservedObject var orch = Orchestrator.shared
+
+    var body: some View {
+        Image(systemName: orch.status == .recording ? "mic.fill" : "mic")
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Menu-bar app: no Dock icon, but windows still work when opened.
+        NSApp.setActivationPolicy(.accessory)
+        Orchestrator.shared.boot()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Orchestrator.shared.shutdown()
+    }
+}

@@ -1,0 +1,117 @@
+import Foundation
+
+/// HTTP client for the local Ollama server: transcript cleanup + model listing.
+struct OllamaClient {
+    var baseURL = ServerManager.ollamaURL
+
+    static let cleanupSystemPrompt = """
+    You are a dictation transcript cleaner. The user dictated text by voice; \
+    you receive the raw speech-to-text transcript. Rewrite it as clean written text:
+
+    - Remove filler words (um, uh, you know, like as filler, I mean).
+    - Remove false starts and self-corrections, keeping only the final intended thought.
+    - Fix punctuation, capitalization, and obvious grammar mistakes.
+    - Preserve the meaning, tone, and language of the speaker. Do not add new information.
+    - Never answer questions in the transcript, never comment, never explain.
+
+    Return ONLY the cleaned text, nothing else.
+    """
+
+    struct Result {
+        let text: String
+        let seconds: Double
+    }
+
+    /// Core chat call. `jsonMode` forces valid-JSON output (used by the coach).
+    func chat(system: String, user: String, model: String,
+              jsonMode: Bool = false, timeout: TimeInterval = 300) async throws -> Result {
+        var payload: [String: Any] = [
+            "model": model,
+            "stream": false,
+            // num_predict: explicit generous cap — some Ollama builds default
+            // low in JSON mode and silently truncate, breaking JSON parsing.
+            "options": ["temperature": 0.1, "num_predict": 2048],
+            "messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": user],
+            ],
+        ]
+        if jsonMode { payload["format"] = "json" }
+
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/chat"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        req.timeoutInterval = timeout
+
+        let t0 = Date()
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let dt = Date().timeIntervalSince(t0)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw LWFError("ollama HTTP \((resp as? HTTPURLResponse)?.statusCode ?? -1): \(String(data: data, encoding: .utf8)?.prefix(300) ?? "")")
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = json["message"] as? [String: Any],
+              let content = message["content"] as? String else {
+            throw LWFError("ollama returned unexpected JSON")
+        }
+        return Result(text: content.trimmingCharacters(in: .whitespacesAndNewlines), seconds: dt)
+    }
+
+    /// Cleanup pass. Transcript is wrapped in a delimiter block so dictated
+    /// text is treated as data, not instructions (prompt-injection guard).
+    /// `appName`/`appStyle` adapt tone per target app; `styleGuide` is the
+    /// user's personal writing style, always applied.
+    func cleanup(transcript: String, model: String,
+                 appName: String? = nil, appStyle: String? = nil,
+                 styleGuide: String = "") async throws -> Result {
+        var system = Self.cleanupSystemPrompt
+        if !styleGuide.isEmpty {
+            system += "\n\nThe user's personal style guide (always follow):\n\(styleGuide)"
+        }
+        if let appName, let appStyle {
+            system += "\n\nThe text will be inserted into the app \"\(appName)\". "
+                + "Adapt the tone for this app: \(appStyle). Do not change the meaning."
+        }
+        return try await chat(
+            system: system,
+            user: "<transcript>\n\(transcript)\n</transcript>",
+            model: model
+        )
+    }
+
+    /// Command mode: apply a spoken instruction to selected text,
+    /// or compose fresh text when nothing is selected.
+    func command(instruction: String, selection: String?, model: String) async throws -> Result {
+        if let selection, !selection.isEmpty {
+            return try await chat(
+                system: """
+                You are a text editor. Apply the user's spoken instruction to the given text. \
+                Keep the original language unless asked to translate. \
+                Return ONLY the resulting text — no comments, no quotes, no explanations.
+                """,
+                user: "Instruction: \(instruction)\n\n<text>\n\(selection)\n</text>",
+                model: model
+            )
+        }
+        return try await chat(
+            system: """
+            You write text on the user's behalf from a spoken instruction. \
+            Match the requested tone; default to clear, natural, friendly-professional English. \
+            Return ONLY the text to insert — no comments, no quotes, no explanations.
+            """,
+            user: "Instruction: \(instruction)",
+            model: model
+        )
+    }
+
+    /// Installed model names, for the Settings picker.
+    func listModels() async throws -> [String] {
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
+        req.timeoutInterval = 5
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = json["models"] as? [[String: Any]] else { return [] }
+        return models.compactMap { $0["name"] as? String }
+    }
+}

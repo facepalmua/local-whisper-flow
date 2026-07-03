@@ -1,0 +1,396 @@
+import SwiftUI
+
+/// "Learn" tab: flashcards built from the user's real dictation mistakes,
+/// plus a generated practice quiz for their focus topics.
+struct LearnView: View {
+    @EnvironmentObject var orch: Orchestrator
+    @State private var cards: [Flashcard] = []
+    @State private var vocab: [VocabEntry] = []
+    @State private var store: LearnStore?
+    @State private var generateMessage: String?
+    @State private var lessonMessage: String?
+    @State private var practicing = false
+    @State private var speaking = false
+    @State private var quizzing = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                // ── Flashcards ──
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("My mistake cards", systemImage: "rectangle.on.rectangle.angled")
+                            .font(.headline)
+                        Text("Flashcards created from mistakes the coach found in your dictations. Box 3 = almost learned.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        HStack {
+                            Button("Create cards from my mistakes") {
+                                let added = store?.generateFromHistory(orch.entries) ?? 0
+                                generateMessage = added > 0
+                                    ? "Added \(added) new card\(added == 1 ? "" : "s")."
+                                    : "No new mistakes found — dictate more, or you already have cards for everything."
+                                reload()
+                            }
+                            Button("Practice (\(cards.count))") { practicing = true }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(cards.isEmpty)
+                            Button {
+                                speaking = true
+                            } label: {
+                                Label("Speak the cards", systemImage: "mic.badge.plus")
+                            }
+                            .disabled(cards.isEmpty)
+                        }
+                        if let msg = generateMessage {
+                            Text(msg).font(.caption).foregroundStyle(.teal)
+                        }
+
+                        if !cards.isEmpty {
+                            ForEach(cards.prefix(30)) { card in
+                                HStack(alignment: .firstTextBaseline) {
+                                    boxBadge(card.box)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Text(card.front).strikethrough().foregroundStyle(.red)
+                                            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                                            Text(card.back).fontWeight(.medium).foregroundStyle(.green)
+                                        }
+                                        Text(card.explanation).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        store?.delete(id: card.id)
+                                        reload()
+                                    } label: { Image(systemName: "trash").font(.caption) }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                // ── Vocabulary ──
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("My vocabulary", systemImage: "text.book.closed")
+                            .font(.headline)
+                        Text("Words and phrases you misuse, collected automatically from every dictation. ×N = how often it happened.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button("Create a lesson from my vocabulary") {
+                            let added = store?.createLesson(from: vocab) ?? 0
+                            lessonMessage = added > 0
+                                ? "Lesson created — \(added) new card\(added == 1 ? "" : "s") added. Practice or speak them above!"
+                                : "All vocabulary words already have cards."
+                            reload()
+                        }
+                        .disabled(vocab.isEmpty)
+                        if let msg = lessonMessage {
+                            Text(msg).font(.caption).foregroundStyle(.teal)
+                        }
+
+                        if vocab.isEmpty {
+                            Text("Nothing yet — dictate a few sentences and the coach will start collecting.")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        ForEach(vocab.prefix(25)) { v in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("×\(v.occurrences)")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(v.occurrences > 2 ? .red : .orange)
+                                    .frame(width: 30, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 6) {
+                                        Text(v.word).strikethrough().foregroundStyle(.red)
+                                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                                        Text(v.better).fontWeight(.medium).foregroundStyle(.green)
+                                        Text(v.kind).font(.caption2).foregroundStyle(.tertiary)
+                                    }
+                                    Text(v.explanation).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button {
+                                    store?.deleteVocab(id: v.id)
+                                    reload()
+                                } label: { Image(systemName: "trash").font(.caption) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                // ── Quiz ──
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Practice quiz", systemImage: "checklist")
+                            .font(.headline)
+                        Text("5 questions built from your focus topics (set in Settings: \"\(Settings.shared.focusTopics)\") and your real past mistakes.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Start a quiz") { quizzing = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+            }
+            .padding(20)
+        }
+        .onAppear {
+            if store == nil { store = try? LearnStore() }
+            reload()
+        }
+        .sheet(isPresented: $practicing, onDismiss: reload) {
+            PracticeSheet(cards: cards, store: store)
+        }
+        .sheet(isPresented: $speaking, onDismiss: reload) {
+            PronounceSheet(cards: cards, store: store)
+        }
+        .sheet(isPresented: $quizzing, onDismiss: reload) {
+            QuizSheet(store: store, fallbackCards: cards)
+                .environmentObject(orch)
+        }
+    }
+
+    private func reload() {
+        cards = store?.all() ?? []
+        vocab = store?.allVocab() ?? []
+    }
+
+    private func boxBadge(_ box: Int) -> some View {
+        Text("Box \(box)")
+            .font(.caption2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background((box == 3 ? Color.green : box == 2 ? .orange : .red).opacity(0.18), in: Capsule())
+    }
+}
+
+// MARK: - Flashcard practice
+
+struct PracticeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let cards: [Flashcard]
+    let store: LearnStore?
+
+    @State private var index = 0
+    @State private var revealed = false
+    @State private var gotItCount = 0
+
+    var body: some View {
+        VStack(spacing: 18) {
+            if index < cards.count {
+                let card = cards[index]
+                Text("Card \(index + 1) of \(cards.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                VStack(spacing: 12) {
+                    Text("You said:").font(.caption).foregroundStyle(.secondary)
+                    Text("“\(card.front)”")
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+
+                    if revealed {
+                        Divider()
+                        Text("Better:").font(.caption).foregroundStyle(.secondary)
+                        Text("“\(card.back)”")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.green)
+                            .multilineTextAlignment(.center)
+                        Text(card.explanation)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+
+                if !revealed {
+                    Button("Show answer") { revealed = true }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.space, modifiers: [])
+                } else {
+                    HStack(spacing: 14) {
+                        Button {
+                            store?.review(id: card.id, gotIt: false)
+                            advance()
+                        } label: { Label("Again", systemImage: "arrow.counterclockwise") }
+                        Button {
+                            store?.review(id: card.id, gotIt: true)
+                            gotItCount += 1
+                            advance()
+                        } label: { Label("Got it", systemImage: "checkmark") }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return, modifiers: [])
+                    }
+                }
+            } else {
+                Image(systemName: "party.popper")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.teal)
+                Text("Session done — \(gotItCount)/\(cards.count) correct")
+                    .font(.title3.weight(.medium))
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(28)
+        .frame(width: 480, height: 400)
+    }
+
+    private func advance() {
+        revealed = false
+        index += 1
+    }
+}
+
+// MARK: - Quiz
+
+struct QuizSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var orch: Orchestrator
+    let store: LearnStore?
+    var fallbackCards: [Flashcard] = []
+
+    enum Phase { case generating, question, feedback, done, failed(String) }
+    @State private var phase: Phase = .generating
+    @State private var quiz: QuizService.Quiz?
+    @State private var index = 0
+    @State private var picked: Int?
+    @State private var score = 0
+
+    var body: some View {
+        VStack(spacing: 16) {
+            switch phase {
+            case .generating:
+                ProgressView()
+                Text("Building your quiz from “\(Settings.shared.focusTopics)” and your past mistakes…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+            case .question, .feedback:
+                if let q = quiz?.questions[index] {
+                    Text("Question \(index + 1) of \(quiz!.questions.count) · Score \(score)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(q.question)
+                        .font(.title3.weight(.medium))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+
+                    VStack(spacing: 8) {
+                        ForEach(q.options.indices, id: \.self) { i in
+                            Button {
+                                guard case .question = phase else { return }
+                                picked = i
+                                if i == q.answer_index { score += 1 }
+                                phase = .feedback
+                            } label: {
+                                HStack {
+                                    Text(q.options[i]).frame(maxWidth: .infinity, alignment: .leading)
+                                    if case .feedback = phase {
+                                        if i == q.answer_index {
+                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                        } else if i == picked {
+                                            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                                        }
+                                    }
+                                }
+                                .padding(10)
+                                .background(optionBackground(i, q: q), in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+
+                    if case .feedback = phase {
+                        Text(q.explanation)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button(index + 1 < quiz!.questions.count ? "Next question" : "See results") {
+                            // A missed question becomes a flashcard automatically.
+                            if picked != q.answer_index {
+                                store?.add(front: q.options[picked ?? 0],
+                                           back: q.options[q.answer_index],
+                                           explanation: q.explanation,
+                                           topic: "quiz")
+                            }
+                            picked = nil
+                            if index + 1 < quiz!.questions.count {
+                                index += 1
+                                phase = .question
+                            } else {
+                                phase = .done
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return, modifiers: [])
+                    }
+                }
+
+            case .done:
+                Image(systemName: score >= 4 ? "trophy.fill" : "book.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.teal)
+                Text("Score: \(score) / \(quiz?.questions.count ?? 5)")
+                    .font(.title2.weight(.semibold))
+                Text(score >= 4 ? "Excellent!" : "Missed questions were added to your flashcards — practice them and try again.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.orange)
+                Text(message)
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                Button("Close") { dismiss() }
+            }
+        }
+        .padding(28)
+        .frame(width: 520, height: 460)
+        .task {
+            do {
+                let mistakes = QuizService.mistakesFromHistory(orch.entries)
+                quiz = try await QuizService().generate(
+                    focusTopics: Settings.shared.focusTopics,
+                    recentMistakes: mistakes,
+                    model: Settings.shared.ollamaModel,
+                    fallbackCards: fallbackCards)
+                phase = .question
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func optionBackground(_ i: Int, q: QuizService.Question) -> some ShapeStyle {
+        if case .feedback = phase {
+            if i == q.answer_index { return AnyShapeStyle(.green.opacity(0.15)) }
+            if i == picked { return AnyShapeStyle(.red.opacity(0.15)) }
+        }
+        return AnyShapeStyle(.quaternary.opacity(0.5))
+    }
+}

@@ -1,0 +1,6 @@
+app/.build/
+LocalWhisperFlow.app/
+models/*.bin
+*.wav
+.DS_Store
+graphify-out/
