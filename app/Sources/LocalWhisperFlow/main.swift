@@ -183,6 +183,28 @@ if args.count >= 2, args[1] == "sm2test" {
     print("SM2 TEST PASSED")
     exit(0)
 }
+if args.count >= 2, args[1] == "nudgetest" {
+    typealias F = CoachService.Feedback
+    let g = F.GrammarItem(quote: "I go yesterday", correction: "I went yesterday", explanation: "Use past tense.")
+    let w = F.WordChoiceItem(quote: "do a decision", better: "make a decision", explanation: "Collocation.")
+    // Grammar outranks word-choice.
+    guard let n1 = NudgePicker.pick(F(grammar: [g], word_choice: [w], praise: nil)),
+          n1.kind == .grammar, n1.fixed == "I went yesterday",
+          n1.overlayText.contains("I went yesterday") else {
+        print("NUDGE TEST FAILED: grammar priority"); exit(1)
+    }
+    // Only word-choice present.
+    guard let n2 = NudgePicker.pick(F(grammar: [], word_choice: [w], praise: nil)),
+          n2.kind == .wordChoice, n2.fixed == "make a decision" else {
+        print("NUDGE TEST FAILED: word-choice fallback"); exit(1)
+    }
+    // Clean → nil.
+    guard NudgePicker.pick(F(grammar: [], word_choice: [], praise: "Great!")) == nil else {
+        print("NUDGE TEST FAILED: clean should be nil"); exit(1)
+    }
+    print("NUDGE TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {
