@@ -53,6 +53,14 @@ Menu bar icon → **Open Dashboard**.
   app it was typed into, and the **English Coach** panel: what you said,
   the correction, and a one-line explanation why. A 🎓 icon marks analyzed entries.
 - **Learn** — the learning phase:
+  - *Review N due cards*: spaced repetition (SM-2). Cards you've missed
+    resurface on a schedule; grade each **Again / Good / Easy** and the app
+    picks the next review date. Also drives the practice-reminder popup.
+  - *Pronunciation drills*: read Ukrainian→English minimal pairs aloud
+    (th, w/v, ship/sheep, …); the app records and scores each sound, and
+    recommends your weakest category.
+  - *Adaptive quiz*: difficulty scales to a CEFR level (A2/B1/B2) derived
+    from your recent quiz accuracy + mistakes trend.
   - *Progress strip*: words dictated (7d), mistakes/100 words with trend,
     day streak, lessons completed, 14-day mini chart.
   - *My lessons*: AI-curated themed mini-lessons (rule explanation → your
@@ -113,6 +121,7 @@ Headless end-to-end test of every non-UI component
 ```bash
 cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
+.build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
 .build/debug/LocalWhisperFlow claudetest              # subscription CLI round-trip
 .build/debug/LocalWhisperFlow learntest               # store, stats, cards, quiz fallback
 .build/debug/LocalWhisperFlow quiztest                # LLM quiz generation
