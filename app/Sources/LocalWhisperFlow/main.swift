@@ -183,6 +183,70 @@ if args.count >= 2, args[1] == "sm2test" {
     print("SM2 TEST PASSED")
     exit(0)
 }
+if args.count >= 2, args[1] == "nudgetest" {
+    typealias F = CoachService.Feedback
+    let g = F.GrammarItem(quote: "I go yesterday", correction: "I went yesterday", explanation: "Use past tense.")
+    let w = F.WordChoiceItem(quote: "do a decision", better: "make a decision", explanation: "Collocation.")
+    // Grammar outranks word-choice.
+    guard let n1 = NudgePicker.pick(F(grammar: [g], word_choice: [w], praise: nil)),
+          n1.kind == .grammar, n1.fixed == "I went yesterday",
+          n1.overlayText.contains("I went yesterday") else {
+        print("NUDGE TEST FAILED: grammar priority"); exit(1)
+    }
+    // Only word-choice present.
+    guard let n2 = NudgePicker.pick(F(grammar: [], word_choice: [w], praise: nil)),
+          n2.kind == .wordChoice, n2.fixed == "make a decision" else {
+        print("NUDGE TEST FAILED: word-choice fallback"); exit(1)
+    }
+    // Clean → nil.
+    guard NudgePicker.pick(F(grammar: [], word_choice: [], praise: "Great!")) == nil else {
+        print("NUDGE TEST FAILED: clean should be nil"); exit(1)
+    }
+    print("NUDGE TEST PASSED")
+    exit(0)
+}
+if args.count >= 2, args[1] == "convtest" {
+    let history = [ConvTurn(role: .coach, text: "Hi! How was your day?"),
+                   ConvTurn(role: .user, text: "I go to office and have many meeting")]
+    let prompt = ConversationService.buildPrompt(history: history, userText: "It was busy", topic: "Small talk")
+    guard prompt.contains("Small talk"), prompt.contains("Coach: Hi! How was your day?"),
+          prompt.contains("You: I go to office"), prompt.contains("It was busy") else {
+        print("CONV TEST FAILED: prompt missing pieces\n\(prompt)"); exit(1)
+    }
+    print("CONV PROMPT ✓")
+    let r1 = ConversationService.parse(#"{"reply":"Nice!","correction":{"quote":"I go","fixed":"I went","note":"past tense"}}"#)
+    guard r1?.reply == "Nice!", r1?.correction?.fixed == "I went" else {
+        print("CONV TEST FAILED: clean parse \(String(describing: r1))"); exit(1)
+    }
+    let r2 = ConversationService.parse("```json\n{\"reply\":\"Cool, tell me more?\",\"correction\":null}\n```")
+    guard r2?.reply == "Cool, tell me more?", r2?.correction == nil else {
+        print("CONV TEST FAILED: fenced/null parse \(String(describing: r2))"); exit(1)
+    }
+    guard ConversationService.parse("i have no json for you") == nil else {
+        print("CONV TEST FAILED: garbage should be nil"); exit(1)
+    }
+    print("CONV PARSE ✓")
+    // Optional live round-trip: `convtest live` — real engine, real reply.
+    if args.count >= 3, args[2] == "live" {
+        let sem = DispatchSemaphore(value: 0)
+        let box = ExitCodeBox()
+        Task.detached {
+            let engine = EngineRouter.current()
+            let reply = await ConversationService().reply(
+                history: [ConvTurn(role: .coach, text: "Hi! What did you do today?")],
+                userText: "I go to the store and buy some milk", topic: "Small talk", engine: engine)
+            print("LIVE (\(engine.name)) reply: \(reply.reply)")
+            if let c = reply.correction { print("LIVE correction: \(c.fixed) — \(c.note)") }
+            box.code = reply.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 1 : 0
+            sem.signal()
+        }
+        sem.wait()
+        print(box.code == 0 ? "CONV LIVE ✓\nCONV TEST PASSED" : "CONV TEST FAILED: empty live reply")
+        exit(box.code)
+    }
+    print("CONV TEST PASSED")
+    exit(0)
+}
 if args.count >= 2, args[1] == "learntest" {
     // Headless check of the learning stack: vocab upsert → lesson → fallback quiz → speech match.
     do {

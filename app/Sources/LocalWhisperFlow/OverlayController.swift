@@ -51,6 +51,19 @@ final class OverlayController {
         model.text = text.count > 90 ? "…" + text.suffix(90) : text
     }
 
+    /// Flash a coach correction as an indigo pill; auto-hides after 6s.
+    /// Never overrides an active recording pill.
+    func showNudge(_ nudge: Nudge) {
+        guard model.symbol != "mic.fill" else { return }
+        hideTask?.cancel()
+        show(text: nudge.overlayText, symbol: "pencil.and.outline", tint: .indigo)
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
     private func show(text: String, symbol: String, tint: Color) {
         model.text = text
         model.symbol = symbol
@@ -119,8 +132,9 @@ struct OverlayView: View {
             Text(model.text)
                 .font(.system(size: 13.5, weight: .medium))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.head)
+                .lineLimit(model.symbol == "pencil.and.outline" ? 2 : 1)
+                .truncationMode(model.symbol == "pencil.and.outline" ? .tail : .head)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
