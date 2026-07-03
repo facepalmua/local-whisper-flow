@@ -112,7 +112,7 @@ final class LessonService {
         """
         let raw = try await ClaudeCodeEngine().complete(system: system, user: user)
         guard let payload: MegaPayload = LLMJSON.decode(raw) else {
-            Self.log("claude mega-payload unparseable:\n\(raw.prefix(2000))")
+            Self.log("claude mega-payload unparseable (\(raw.count) chars):\n\(raw)")
             throw LWFError("Claude returned unparseable lesson JSON")
         }
         return apply(payload: payload, store: store, cards: cards, engineName: "claude")
