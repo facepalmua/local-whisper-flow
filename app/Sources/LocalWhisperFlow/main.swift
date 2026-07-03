@@ -140,7 +140,14 @@ if args.count >= 2, args[1] == "liststest" {
         guard store.lists().isEmpty else { throw LWFError("deleteList failed") }
         try? FileManager.default.removeItem(atPath: tmp)
         print("LIST STORE ✓")
-        // (Task 3 inserts the ListParser fallback assertions here.)
+        let parsed = ListParser.fallbackParse("grocery list: milk for the cakes, eggs for breakfast, white bread")
+        guard parsed.items.count == 3,
+              parsed.items[0].text.lowercased() == "milk", parsed.items[0].note == "for the cakes",
+              parsed.items[2].text.lowercased() == "white bread",
+              (parsed.name ?? "").lowercased().contains("grocery") else {
+            throw LWFError("ListParser fallback wrong: name=\(parsed.name ?? "nil") items=\(parsed.items)")
+        }
+        print("LIST PARSER FALLBACK ✓")
         print("LIST TEST PASSED")
         exit(0)
     } catch {
