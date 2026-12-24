@@ -211,7 +211,7 @@ Test audio is generated with macOS TTS (`say`) — see `spike/testdata/`.
 |---|---|---|
 | STT (whisper-server, small.en) | 0.4–0.7 s | model resident in RAM, Metal |
 | Cleanup (gemma2:9b) | 2–7 s | first call after idle reloads model (~20 s) |
-| **Wait after you stop**, Balanced | 1.2–2.3 s | 8–32 s clips; the same clips took 3.6–6.0 s in 0.1 |
+| **Wait after you stop**, Balanced | 1.3–2.7 s | 8–32 s clips; the same clips took 3.6–6.0 s in 0.1 |
 | Coach (background) | 3–10 s | never blocks dictation |
 
 Ollama unloads models after 5 min idle (`OLLAMA_KEEP_ALIVE`). For always-instant
