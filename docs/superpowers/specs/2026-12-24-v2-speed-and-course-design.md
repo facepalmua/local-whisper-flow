@@ -1,0 +1,23 @@
+# v0.2: faster dictation, live typing, names, and a course
+
+## Why
+After speaking, users waited for speech-to-text plus cleanup of the whole recording
+(about 6 s for 10-20 s of speech, 17 s for 1-2 minutes). Names were misheard, and the Learn tab was a long
+list with no clear next step.
+
+## Decisions
+| Area | Choice | Why, and what was rejected |
+|---|---|---|
+| Speed | `SpeechSegmenter` cuts at pauses; `DictationSession` transcribes and cleans phrases while the user speaks | Quantized models were slower on M1 Pro; shrinking `audio_ctx` returned garbage |
+| Budget | Balanced mode waits at most 1.5 s for the cleanup model after speech-to-text ends, then uses `QuickPolish` | An unbounded wait was the main complaint |
+| Sentences | A phrase's last full stop is held back until the next phrase shows whether the sentence goes on | Cutting at pauses otherwise produces "the audit. To be run" |
+| Live typing | Unicode key events with cleared modifiers; paste when there are line breaks; stops if the front app changes | Typed Return would send chat messages |
+| Names | Whisper prompt as a sentence, then aliases, neighbour rules and a sound key (`Glossary`) | A plain word list barely influenced whisper |
+| Cleanup model | gemma2:9b stays default | qwen2.5:7b is about 2x faster but changed the meaning in 2 of 8 test clips |
+| Course | 8 units x 4 lessons from `app/tools/build-course.py`; marking is deterministic | An LLM marker is slow and inconsistent |
+| Motivation | XP, streak, daily goal, retry of missed items | No hearts: punishment makes people stop |
+| Privacy | `plan.json` and `glossary.json` live in Application Support only | This repo is public |
+
+## Data
+New tables in `history.sqlite`: `course_progress`, `xp_log`, `talk_log`; new column `history.wait_seconds`.
+Existing tables and ports are unchanged.

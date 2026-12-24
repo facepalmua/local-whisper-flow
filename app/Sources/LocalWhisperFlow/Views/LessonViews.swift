@@ -33,8 +33,7 @@ struct LessonChipsSection: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.05)))
-                    .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line))
                 }
                 .buttonStyle(.plain)
             }

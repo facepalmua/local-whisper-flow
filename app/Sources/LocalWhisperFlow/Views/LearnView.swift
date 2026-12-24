@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Learn" tab: flashcards built from the user's real dictation mistakes,
+/// "Practice" tab: flashcards built from the user's real dictation mistakes,
 /// plus a generated practice quiz for their focus topics.
 struct LearnView: View {
     @EnvironmentObject var orch: Orchestrator
@@ -35,7 +35,7 @@ struct LearnView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Review \(dueCards.count) due card\(dueCards.count == 1 ? "" : "s")")
                                     .font(.system(size: 15, weight: .semibold))
-                                Text("Spaced repetition keeps them in memory.").font(.caption).opacity(0.9)
+                                Text("Spaced repetition keeps them in memory.").font(Theme.scaled(13)).opacity(0.9)
                             }
                             Spacer()
                             Image(systemName: "arrow.right")
@@ -43,14 +43,13 @@ struct LearnView: View {
                         .foregroundStyle(.white)
                         .padding(16)
                         .background(
-                            LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .leading, endPoint: .trailing),
+                            Theme.unit("blue").face,
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
                     }
                     .buttonStyle(.plain)
                 } else if let next = store?.nextDueDate() {
                     Text("✓ All caught up — next review \(next, format: .relative(presentation: .named))")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Theme.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
@@ -63,9 +62,9 @@ struct LearnView: View {
                         Label("Conversation practice", systemImage: "bubble.left.and.bubble.right.fill")
                             .font(Theme.sectionTitle)
                         Text("Chat with your coach — it replies and corrects you gently.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                         Button("Start conversation") { conversing = true }
-                            .buttonStyle(LWFPrimaryButton())
+                            .buttonStyle(ChunkyButton())
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(6)
                 }
@@ -76,7 +75,7 @@ struct LearnView: View {
                         Label("My lessons", systemImage: "books.vertical")
                             .font(Theme.sectionTitle)
                         Text("AI-curated mini-lessons built from your real mistakes: rule explanation, your cards, exercises.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                         HStack {
                             Button {
                                 guard let store else { return }
@@ -87,7 +86,7 @@ struct LearnView: View {
                                         store.deleteLessons()
                                         let r = try await LessonService().buildLessons(
                                             store: store, history: orch.entries)
-                                        buildMessage = "Built \(r.lessonsBuilt) lesson\(r.lessonsBuilt == 1 ? "" : "s") with \(r.engineUsed == "claude" ? "Claude Opus 4.8" : "the local model") — \(r.hidden) low-value cards hidden."
+                                        buildMessage = "Built \(r.lessonsBuilt) lesson\(r.lessonsBuilt == 1 ? "" : "s") with \(r.engineUsed == "claude" ? "Claude" : "the local model") — \(r.hidden) low-value cards hidden."
                                             + (r.notes.isEmpty ? "" : " (\(r.notes.joined(separator: "; ")))")
                                     } catch {
                                         buildMessage = error.localizedDescription
@@ -99,22 +98,22 @@ struct LearnView: View {
                                 Label(building ? "Building…" : "Build my lessons",
                                       systemImage: "wand.and.stars")
                             }
-                            .buttonStyle(LWFPrimaryButton())
+                            .buttonStyle(ChunkyButton())
                             .disabled(building || cards.count < 3)
                             if building { ProgressView().controlSize(.small) }
-                            Text("engine: \(Settings.shared.learningEngine == "claude" ? "Claude Opus 4.8 (subscription)" : "Local (Ollama)")")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text("engine: \(Settings.shared.learningEngine == "claude" ? "Claude (subscription)" : "Local (Ollama)")")
+                                .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                         }
                         if let msg = buildMessage {
-                            Text(msg).font(.caption).foregroundStyle(.teal)
+                            Text(msg).font(Theme.scaled(13)).foregroundStyle(.teal)
                         }
                         if cards.filter({ $0.valueScore == nil }).count >= 10 && !lessons.isEmpty {
                             Text("💡 You have 10+ new unscored cards — rebuild your lessons to include them.")
-                                .font(.caption).foregroundStyle(.orange)
+                                .font(Theme.scaled(13)).foregroundStyle(.orange)
                         }
                         if lessons.isEmpty {
                             Text("No lessons yet — dictate a few sentences, then press Build.")
-                                .font(.caption).foregroundStyle(.tertiary)
+                                .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                         } else {
                             LessonChipsSection(
                                 lessons: lessons,
@@ -132,12 +131,12 @@ struct LearnView: View {
                         Label("My mistake cards", systemImage: "rectangle.on.rectangle.angled")
                             .font(Theme.sectionTitle)
                         Text("Flashcards created from mistakes the coach found in your dictations. Box 3 = almost learned.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.scaled(13))
+                            .foregroundStyle(Theme.textMuted)
 
                         HStack {
                             Button("Practice (\(cards.count))") { practicing = true }
-                                .buttonStyle(LWFPrimaryButton())
+                                .buttonStyle(ChunkyButton())
                                 .disabled(cards.isEmpty)
                             Button {
                                 speaking = true
@@ -156,7 +155,7 @@ struct LearnView: View {
                             .buttonStyle(LWFSecondaryButton())
                         }
                         if let msg = generateMessage {
-                            Text(msg).font(.caption).foregroundStyle(Theme.accent)
+                            Text(msg).font(Theme.scaled(13)).foregroundStyle(Theme.accent)
                         }
 
                         if !cards.isEmpty {
@@ -171,19 +170,19 @@ struct LearnView: View {
                                     }
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 6) {
-                                            Text(card.front).strikethrough().foregroundStyle(.red)
-                                            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
-                                            Text(card.back).fontWeight(.medium).foregroundStyle(.green)
+                                            Text(card.front).strikethrough().foregroundStyle(Theme.bad)
+                                            Image(systemName: "arrow.right").font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
+                                            Text(card.back).fontWeight(.medium).foregroundStyle(Theme.good)
                                         }
-                                        Text(card.explanation).font(.caption).foregroundStyle(.secondary)
+                                        Text(card.explanation).font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                     }
                                     Spacer()
                                     Button {
                                         store?.delete(id: card.id)
                                         reload()
-                                    } label: { Image(systemName: "trash").font(.caption) }
+                                    } label: { Image(systemName: "trash").font(Theme.scaled(13)) }
                                     .buttonStyle(.plain)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textMuted)
                                 }
                                 .padding(.vertical, 2)
                             }
@@ -195,9 +194,9 @@ struct LearnView: View {
                                     HStack(spacing: 8) {
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text("\(card.front) → \(card.back)")
-                                                .font(.caption).foregroundStyle(.secondary)
+                                                .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                             Text(card.scoreReason ?? "low value")
-                                                .font(.caption2).foregroundStyle(.tertiary)
+                                                .font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
                                         }
                                         Spacer()
                                         Button("Restore") {
@@ -209,7 +208,7 @@ struct LearnView: View {
                                 }
                             } label: {
                                 Text("Low-value cards hidden by AI (\(hidden.count))")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                             }
                         }
                     }
@@ -223,8 +222,8 @@ struct LearnView: View {
                         Label("My vocabulary", systemImage: "text.book.closed")
                             .font(Theme.sectionTitle)
                         Text("Words and phrases you misuse, collected automatically from every dictation. ×N = how often it happened.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.scaled(13))
+                            .foregroundStyle(Theme.textMuted)
 
                         Button("Create a lesson from my vocabulary") {
                             let added = store?.createLesson(from: vocab) ?? 0
@@ -236,13 +235,13 @@ struct LearnView: View {
                         .buttonStyle(LWFSecondaryButton())
                         .disabled(vocab.isEmpty)
                         if let msg = lessonMessage {
-                            Text(msg).font(.caption).foregroundStyle(Theme.accent)
+                            Text(msg).font(Theme.scaled(13)).foregroundStyle(Theme.accent)
                         }
 
                         if vocab.isEmpty {
                             Text("Nothing yet — dictate a few sentences and the coach will start collecting.")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .font(Theme.scaled(13))
+                                .foregroundStyle(Theme.textMuted)
                         }
                         ForEach(vocab.prefix(25)) { v in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -252,20 +251,20 @@ struct LearnView: View {
                                     .frame(width: 30, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
                                     HStack(spacing: 6) {
-                                        Text(v.word).strikethrough().foregroundStyle(.red)
-                                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
-                                        Text(v.better).fontWeight(.medium).foregroundStyle(.green)
-                                        Text(v.kind).font(.caption2).foregroundStyle(.tertiary)
+                                        Text(v.word).strikethrough().foregroundStyle(Theme.bad)
+                                        Image(systemName: "arrow.right").font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
+                                        Text(v.better).fontWeight(.medium).foregroundStyle(Theme.good)
+                                        Text(v.kind).font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
                                     }
-                                    Text(v.explanation).font(.caption).foregroundStyle(.secondary)
+                                    Text(v.explanation).font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                 }
                                 Spacer()
                                 Button {
                                     store?.deleteVocab(id: v.id)
                                     reload()
-                                } label: { Image(systemName: "trash").font(.caption) }
+                                } label: { Image(systemName: "trash").font(Theme.scaled(13)) }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textMuted)
                             }
                             .padding(.vertical, 2)
                         }
@@ -281,14 +280,14 @@ struct LearnView: View {
                             Label("Pronunciation drills", systemImage: "waveform.badge.mic")
                                 .font(Theme.sectionTitle)
                             Text("Say each word aloud; the app scores your pronunciation of sounds Ukrainian speakers find tricky.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                             let recommended = recommendedCategory()
                             Button {
                                 openDrill = recommended
                             } label: {
                                 Label("Recommended: \(recommended.name)", systemImage: "sparkles")
                             }
-                            .buttonStyle(LWFPrimaryButton())
+                            .buttonStyle(ChunkyButton())
                             ForEach(DrillContent.categories) { cat in
                                 let stat = drillStats.first { $0.category == cat.id }
                                 HStack {
@@ -297,9 +296,9 @@ struct LearnView: View {
                                     Spacer()
                                     if let stat {
                                         Text("\(Int(stat.avgScore))% · \(stat.attempts)×")
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                     } else {
-                                        Text("not tried").font(.caption).foregroundStyle(.tertiary)
+                                        Text("not tried").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                     }
                                 }
                                 .padding(.vertical, 1)
@@ -315,10 +314,10 @@ struct LearnView: View {
                         Label("Practice quiz", systemImage: "checklist")
                             .font(Theme.sectionTitle)
                         Text("5 questions built from your focus topics (set in Settings: \"\(Settings.shared.focusTopics)\") and your real past mistakes.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(Theme.scaled(13))
+                            .foregroundStyle(Theme.textMuted)
                         Button("Start a quiz") { quizzing = true }
-                            .buttonStyle(LWFPrimaryButton())
+                            .buttonStyle(ChunkyButton())
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(6)
@@ -378,7 +377,7 @@ struct LearnView: View {
 
     private func boxBadge(_ box: Int) -> some View {
         Text("Box \(box)")
-            .font(.caption2)
+            .font(Theme.scaled(12))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background((box == 3 ? Color.green : box == 2 ? .orange : .red).opacity(0.18), in: Capsule())
@@ -401,25 +400,25 @@ struct PracticeSheet: View {
             if index < cards.count {
                 let card = cards[index]
                 Text("Card \(index + 1) of \(cards.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.scaled(13))
+                    .foregroundStyle(Theme.textMuted)
 
                 VStack(spacing: 12) {
-                    Text("You said:").font(.caption).foregroundStyle(.secondary)
+                    Text("You said:").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                     Text("“\(card.front)”")
                         .font(.title3)
                         .multilineTextAlignment(.center)
 
                     if revealed {
                         Divider()
-                        Text("Better:").font(.caption).foregroundStyle(.secondary)
+                        Text("Better:").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                         Text("“\(card.back)”")
                             .font(.title3.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Theme.good)
                             .multilineTextAlignment(.center)
                         Text(card.explanation)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textMuted)
                             .multilineTextAlignment(.center)
                     }
                 }
@@ -493,14 +492,14 @@ struct QuizSheet: View {
                 ProgressView()
                 Text("Building your quiz from “\(Settings.shared.focusTopics)” and your past mistakes…")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textMuted)
                     .multilineTextAlignment(.center)
 
             case .question, .feedback:
                 if let q = quiz?.questions[index] {
                     Text("Question \(index + 1) of \(quiz!.questions.count) · Score \(score)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.scaled(13))
+                        .foregroundStyle(Theme.textMuted)
                     Text(q.question)
                         .font(.title3.weight(.medium))
                         .multilineTextAlignment(.center)
@@ -515,13 +514,13 @@ struct QuizSheet: View {
                                 phase = .feedback
                             } label: {
                                 HStack {
-                                    Text("⟨\(i + 1)⟩").font(.caption).foregroundStyle(.secondary)
+                                    Text("⟨\(i + 1)⟩").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                                     Text(q.options[i]).frame(maxWidth: .infinity, alignment: .leading)
                                     if case .feedback = phase {
                                         if i == q.answer_index {
-                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
                                         } else if i == picked {
-                                            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.bad)
                                         }
                                     }
                                 }
@@ -537,7 +536,7 @@ struct QuizSheet: View {
                     if case .feedback = phase {
                         Text(q.explanation)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textMuted)
                             .multilineTextAlignment(.center)
                         Button(index + 1 < quiz!.questions.count ? "Next question" : "See results") {
                             // A missed question becomes a flashcard automatically.
@@ -568,7 +567,7 @@ struct QuizSheet: View {
                     .font(.title2.weight(.semibold))
                 Text(score >= 4 ? "Excellent!" : "Missed questions were added to your flashcards — practice them and try again.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textMuted)
                     .multilineTextAlignment(.center)
                 Button("Close") {
                     store?.logQuiz(correct: score, total: quiz?.questions.count ?? 0)

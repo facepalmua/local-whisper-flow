@@ -34,7 +34,6 @@ struct ProgressStripView: View {
             .padding(16)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-            .shadow(color: .black.opacity(0.05), radius: 10, y: 3)
         }
     }
 
@@ -57,7 +56,6 @@ struct ProgressStripView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-        .shadow(color: .black.opacity(0.05), radius: 10, y: 3)
     }
 
     private var chart: some View {
@@ -66,7 +64,7 @@ struct ProgressStripView: View {
             ForEach(Array(stats.dailyRates14d.enumerated()), id: \.offset) { _, rate in
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(rate == nil
-                          ? Color.black.opacity(0.06)
+                          ? Theme.inset
                           : Theme.accent.opacity(0.85))
                     .frame(height: rate == nil ? 4 : max(6, CGFloat(rate! / maxRate) * 40))
                     .frame(maxWidth: .infinity, alignment: .bottom)

@@ -63,12 +63,17 @@ final class ServerManager {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
         var args = ["-m", modelPath.path, "--port", "8910", "--host", "127.0.0.1",
-                    "-l", Settings.shared.language]
+                    "-l", Settings.shared.language, "-bs", "1", "-bo", "1", "-nt"]
         let vocab = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         if !vocab.isEmpty {
             args += ["--prompt", "Vocabulary: \(vocab)."]
         }
         p.arguments = args
+        // Default is 180 s: after three quiet minutes macOS evicted the model and
+        // the next dictation paid seconds to page it back in.
+        var env = ProcessInfo.processInfo.environment
+        env["GGML_METAL_RESIDENCY_KEEP_ALIVE_S"] = "3600"
+        p.environment = env
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return "Failed to launch whisper-server: \(error.localizedDescription)" }

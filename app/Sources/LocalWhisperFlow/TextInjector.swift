@@ -5,6 +5,9 @@ import ApplicationServices
 /// pasteboard swap + synthesized Cmd+V via CGEvent, then clipboard restore.
 /// Requires the Accessibility permission (System Settings → Privacy & Security).
 enum TextInjector {
+    /// Clipboard waiting to be put back; a second paste within 0.8 s must reuse
+    /// it instead of saving our own dictated text as "the user's clipboard".
+    private static var pendingRestore: (items: [[NSPasteboard.PasteboardType: Data]], work: DispatchWorkItem)?
 
     static var hasAccessibilityPermission: Bool {
         AXIsProcessTrusted()
@@ -40,11 +43,47 @@ enum TextInjector {
         return pb.string(forType: .string)
     }
 
+    /// Types text straight into the focused field without touching the clipboard.
+    /// Flags are cleared on every event, so the held dictation key (⌥/⌃) can't
+    /// turn letters into shortcuts. Text with line breaks is pasted instead:
+    /// a typed Return would send the message in most chat apps.
+    @discardableResult
+    static func type(_ text: String, toPid pid: pid_t? = nil) -> String? {
+        if text.contains("\n") { return inject(text) }
+        guard pid != nil || hasAccessibilityPermission else { return permissionMessage }
+        guard let src = CGEventSource(stateID: .privateState) else { return "Failed to create CGEvent" }
+        for unit in chunks(text) {
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) else { return "Failed to create CGEvent" }
+                e.flags = []
+                e.keyboardSetUnicodeString(stringLength: unit.count, unicodeString: unit)
+                if let pid { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
+            }
+            usleep(2500) // some Electron apps drop events that arrive back to back
+        }
+        return nil
+    }
+
+    /// At most 16 UTF-16 units per event, never splitting an emoji.
+    static func chunks(_ text: String) -> [[UniChar]] {
+        var out: [[UniChar]] = [], cur: [UniChar] = []
+        for ch in text where !ch.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) {
+            let u = Array(String(ch).utf16)
+            if cur.count + u.count > 16 { out.append(cur); cur = [] }
+            cur += u
+        }
+        if !cur.isEmpty { out.append(cur) }
+        return out
+    }
+
+    private static let permissionMessage =
+        "Accessibility permission missing — grant it in System Settings → Privacy & Security → Accessibility"
+
     /// Returns nil on success, error text on failure.
     @discardableResult
     static func inject(_ text: String) -> String? {
         guard hasAccessibilityPermission else {
-            return "Accessibility permission missing — grant it in System Settings → Privacy & Security → Accessibility"
+            return permissionMessage
         }
         // Strip control characters except newline/tab (defensive, per handsfree).
         let safe = String(text.unicodeScalars.filter {
@@ -52,10 +91,16 @@ enum TextInjector {
         })
 
         let pb = NSPasteboard.general
-        let saved = pb.string(forType: .string) // save user clipboard (string flavor)
+        // Save every flavor, so a copied image or file survives a dictation too.
+        let saved = pendingRestore?.items ?? (pb.pasteboardItems ?? []).map { item in
+            Dictionary(uniqueKeysWithValues: item.types.compactMap { t in item.data(forType: t).map { (t, $0) } })
+        }
+        pendingRestore?.work.cancel()
+        pendingRestore = nil
 
         pb.clearContents()
         pb.setString(safe, forType: .string)
+        let ours = pb.changeCount
 
         guard let src = CGEventSource(stateID: .combinedSessionState),
               let vDown = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true),
@@ -70,12 +115,19 @@ enum TextInjector {
         // Restore the user's clipboard after the target app has processed
         // the paste. Paste readers don't bump changeCount, so a short delay
         // is the practical heuristic (same tradeoff as the reference apps).
-        if let saved {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                pb.clearContents()
-                pb.setString(saved, forType: .string)
-            }
+        guard !saved.isEmpty else { return nil }
+        let work = DispatchWorkItem {
+            pendingRestore = nil
+            guard pb.changeCount == ours else { return } // the user copied something new: keep it
+            pb.clearContents()
+            pb.writeObjects(saved.map { flavors in
+                let item = NSPasteboardItem()
+                for (type, data) in flavors { item.setData(data, forType: type) }
+                return item
+            })
         }
+        pendingRestore = (saved, work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
         return nil
     }
 }

@@ -3,6 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# The macOS 27 SDK declares @State as a macro whose plugin ships only with Xcode.
+# With just the Command Line Tools, build against the newest older SDK instead.
+if [ -z "${SDKROOT:-}" ] && ! find "$(xcode-select -p)" -name "libSwiftUIMacros*" 2>/dev/null | grep -q .; then
+    OLDER=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX{26,15,14}.*.sdk 2>/dev/null | head -1 || true)
+    if [ -n "$OLDER" ]; then export SDKROOT="$OLDER"; echo "▸ using $(basename "$OLDER")"; fi
+fi
+
 echo "▸ swift build -c release"
 swift build -c release
 
@@ -12,6 +19,7 @@ BIN=".build/release/LocalWhisperFlow"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/LocalWhisperFlow"
+cp Resources/course.json "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -23,8 +31,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key>             <string>LocalWhisperFlow</string>
     <key>CFBundleDisplayName</key>      <string>LocalWhisperFlow</string>
     <key>CFBundlePackageType</key>      <string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key>          <string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key>          <string>2</string>
     <key>LSMinimumSystemVersion</key>   <string>14.0</string>
     <key>LSUIElement</key>              <true/>
     <key>NSMicrophoneUsageDescription</key>

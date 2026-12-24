@@ -35,6 +35,24 @@ struct CoachService {
     empty arrays and honest praise. JSON only, no other text.
     """
 
+    /// Base rules + names that are not mistakes + what this learner is working on.
+    static func prompt(names: [String], plan: PersonalPlan?, course: Course?) -> String {
+        var p = systemPrompt
+        if !names.isEmpty { p += "\n\nThese are correct names, never mistakes: \(names.joined(separator: ", "))." }
+        if let plan, let course {
+            let focus = course.units.filter { plan.focus[$0.id] != nil }.map(\.title)
+            if !focus.isEmpty { p += "\n\nThe learner is working on: \(focus.joined(separator: "; ")). List these mistakes first." }
+        }
+        return p + "\n\nReport at most 4 items, the most useful first. If a phrase is so odd that the speech-to-text "
+            + "probably misheard it, skip it. A correction must differ from the quote."
+    }
+
+    private static func currentPrompt() async -> String {
+        await MainActor.run {
+            prompt(names: Settings.shared.glossary.terms.map(\.term), plan: CourseModel.shared.plan, course: CourseModel.shared.course)
+        }
+    }
+
     struct Feedback: Codable {
         struct GrammarItem: Codable, Hashable {
             let quote: String
@@ -58,10 +76,11 @@ struct CoachService {
     /// Ollama's JSON mode; others wrap output in ``` fences). Strategy:
     /// plain mode + tolerant extraction first, JSON mode as the retry.
     func analyze(transcript: String, model: String) async throws -> (Feedback, String, Double) {
+        let system = await Self.currentPrompt()
         // Claude engine (subscription) first when selected; local path is fallback.
         if Settings.shared.learningEngine == "claude" {
             if let raw = try? await ClaudeCodeEngine().complete(
-                system: Self.systemPrompt,
+                system: system,
                 user: "<transcript>\n\(transcript)\n</transcript>"),
                let (feedback, json) = Self.parseTolerantly(raw) {
                 return (feedback, json, 0)
@@ -72,7 +91,7 @@ struct CoachService {
 
         for jsonMode in [false, true] {
             let result = try await ollama.chat(
-                system: Self.systemPrompt, user: user, model: model, jsonMode: jsonMode)
+                system: system, user: user, model: model, jsonMode: jsonMode)
             totalSeconds += result.seconds
             if let (feedback, json) = Self.parseTolerantly(result.text) {
                 return (feedback, json, totalSeconds)

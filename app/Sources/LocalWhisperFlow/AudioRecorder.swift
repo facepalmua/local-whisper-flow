@@ -11,10 +11,20 @@ final class AudioRecorder {
         commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
     private let lock = NSLock()
     private(set) var isRecording = false
+    /// Input level 0…1, ~10×/s, on the audio thread (drives the overlay meter).
+    var onLevel: ((Float) -> Void)?
+
+    /// Everything captured so far (safe to call while recording).
+    func snapshot() -> [Int16] {
+        lock.lock(); defer { lock.unlock() }
+        return samples
+    }
 
     func start() throws {
         guard !isRecording else { return }
-        samples.removeAll()
+        lock.lock()
+        samples.removeAll(keepingCapacity: true)
+        lock.unlock()
 
         let input = engine.inputNode
         let inputFormat = input.inputFormat(forBus: 0)
@@ -41,9 +51,11 @@ final class AudioRecorder {
             }
             guard err == nil, let ch = out.int16ChannelData else { return }
             let n = Int(out.frameLength)
+            let chunk = Array(UnsafeBufferPointer(start: ch[0], count: n))
             self.lock.lock()
-            self.samples.append(contentsOf: UnsafeBufferPointer(start: ch[0], count: n))
+            self.samples.append(contentsOf: chunk)
             self.lock.unlock()
+            self.onLevel?(min(1, SpeechSegmenter.rms(chunk[...]) * 9))
         }
 
         engine.prepare()
@@ -75,6 +87,10 @@ final class AudioRecorder {
 
     /// Minimal RIFF/WAVE writer: PCM 16-bit mono.
     static func writeWAV(samples: [Int16], sampleRate: Int, to url: URL) throws {
+        try wavData(samples: samples, sampleRate: sampleRate).write(to: url)
+    }
+
+    static func wavData(samples: [Int16], sampleRate: Int) -> Data {
         var data = Data()
         let byteRate = sampleRate * 2
         let dataSize = samples.count * 2
@@ -89,6 +105,15 @@ final class AudioRecorder {
         samples.withUnsafeBufferPointer { buf in
             data.append(UnsafeRawBufferPointer(buf).bindMemory(to: UInt8.self))
         }
-        try data.write(to: url)
+        return data
+    }
+
+    /// 16-bit mono PCM samples of a WAV this app wrote (used by tests).
+    static func readWAV(_ url: URL) throws -> [Int16] {
+        let d = try Data(contentsOf: url)
+        guard d.count > 44 else { return [] }
+        return d.dropFirst(44).withUnsafeBytes { raw in
+            (0..<(raw.count / 2)).map { Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self)) }
+        }
     }
 }

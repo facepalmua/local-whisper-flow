@@ -24,7 +24,8 @@ struct OllamaClient {
 
     /// Core chat call. `jsonMode` forces valid-JSON output (used by the coach).
     func chat(system: String, user: String, model: String,
-              jsonMode: Bool = false, timeout: TimeInterval = 300) async throws -> Result {
+              jsonMode: Bool = false, timeout: TimeInterval = 300,
+              maxTokens: Int = 2048) async throws -> Result {
         var payload: [String: Any] = [
             "model": model,
             "stream": false,
@@ -32,7 +33,7 @@ struct OllamaClient {
             "keep_alive": "30m",
             // num_predict: explicit generous cap — some Ollama builds default
             // low in JSON mode and silently truncate, breaking JSON parsing.
-            "options": ["temperature": 0.1, "num_predict": 2048],
+            "options": ["temperature": 0.1, "num_predict": maxTokens],
             "messages": [
                 ["role": "system", "content": system],
                 ["role": "user", "content": user],
@@ -82,8 +83,11 @@ struct OllamaClient {
     func cleanup(transcript: String, model: String,
                  appName: String? = nil, appStyle: String? = nil,
                  styleGuide: String = "", smartLists: Bool = false,
-                 preserveStructure: Bool = false) async throws -> Result {
+                 preserveStructure: Bool = false, names: [String] = [],
+                 fragment: Bool = false) async throws -> Result {
         var system = Self.cleanupSystemPrompt
+        if !names.isEmpty { system += "\n\nKeep these names exactly as written: \(names.joined(separator: ", "))." }
+        if fragment { system += "\n\nThis is one part of a longer message: do not add a greeting, sign-off or summary." }
         if preserveStructure {
             system += "\n\nKeep all existing line breaks and list structure exactly as given; do not merge lines."
         }
@@ -100,7 +104,9 @@ struct OllamaClient {
         return try await chat(
             system: system,
             user: "<transcript>\n\(transcript)\n</transcript>",
-            model: model
+            model: model,
+            // Cleanup never needs much more than the input; a runaway answer stops early.
+            maxTokens: max(80, transcript.count / 2 + 60)
         )
     }
 

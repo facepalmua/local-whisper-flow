@@ -1,0 +1,2645 @@
+{
+ "title": "Clear English for work",
+ "units": [
+  {
+   "id": "if",
+   "title": "If, not “in case”",
+   "goal": "Use “if” for conditions, with the present tense",
+   "icon": "arrow.triangle.branch",
+   "color": "blue",
+   "rule": "Use “if” for a condition: if A happens, B happens. After “if”, “when”, “once” and “until”, use the present tense, even about the future: “If they reply, I’ll call you.” Keep “in case” for a precaution: “Take a backup in case something breaks.”",
+   "examples": [
+    {
+     "said": "In case you will need help, call me.",
+     "better": "If you need help, call me."
+    },
+    {
+     "said": "If the client will approve it, we'll launch on Friday.",
+     "better": "If the client approves it, we'll launch on Friday."
+    },
+    {
+     "said": "When I will finish, I'll send you the link.",
+     "better": "When I finish, I'll send you the link."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "if-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "___ help, call me.",
+       "answer": "If you need",
+       "options": [
+        "If you need",
+        "In case you will need",
+        "If you will need"
+       ],
+       "why": "A condition takes “if” + present."
+      },
+      {
+       "kind": "choose",
+       "prompt": "If the client ___ it, we'll launch on Friday.",
+       "answer": "approves",
+       "options": [
+        "will approve",
+        "approves",
+        "would approve"
+       ],
+       "why": "No “will” right after “if”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "When I ___, I'll send you the link.",
+       "answer": "finish",
+       "options": [
+        "will finish",
+        "would finish",
+        "finish"
+       ],
+       "why": "After “when”, use the present."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Take a backup ___ something breaks.",
+       "answer": "in case",
+       "options": [
+        "in case",
+        "if",
+        "when"
+       ],
+       "why": "You do it before, as a precaution: this is the real “in case”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "___ more time, we would test it.",
+       "answer": "If we had",
+       "options": [
+        "In case we had",
+        "If we had",
+        "If we would have"
+       ],
+       "why": "Imaginary now: “if” + past, then “would”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Once the design ___ ready, we can start.",
+       "answer": "is",
+       "options": [
+        "will be",
+        "would be",
+        "is"
+       ],
+       "why": "After “once”, use the present."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "If you need help, call me.",
+       "why": "A condition takes “if” + present."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "If the client approves it, we'll launch on Friday.",
+       "why": "No “will” right after “if”."
+      }
+     ]
+    },
+    {
+     "id": "if-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "In case you will need help, call me.",
+       "answer": "If you need help, call me.",
+       "accept": [
+        "Call me if you need help."
+       ],
+       "why": "A condition takes “if” + present."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "If the client approves it, we'll launch on Friday.",
+       "extra": [
+        "will",
+        "approve"
+       ],
+       "why": "No “will” right after “if”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "When I will finish, I'll send you the link.",
+       "answer": "When I finish, I'll send you the link.",
+       "accept": [
+        "I'll send you the link when I finish."
+       ],
+       "why": "After “when”, use the present."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Take a backup in case something breaks.",
+       "extra": [
+        "if",
+        "when"
+       ],
+       "why": "You do it before, as a precaution: this is the real “in case”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I'll wait until they ___.",
+       "answer": "answer",
+       "options": [
+        "answer",
+        "will answer",
+        "would answer"
+       ],
+       "why": "After “until”, use the present."
+      },
+      {
+       "kind": "choose",
+       "prompt": "If I ___ you, I would ask first.",
+       "answer": "were",
+       "options": [
+        "would be",
+        "were",
+        "will be"
+       ],
+       "why": "“Would” goes in the result, not after “if”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "In case we had more time, we would test it.",
+       "answer": "If we had more time, we would test it.",
+       "accept": [
+        "We would test it if we had more time."
+       ],
+       "why": "Imaginary now: “if” + past, then “would”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Once the design is ready, we can start.",
+       "why": "After “once”, use the present."
+      }
+     ]
+    },
+    {
+     "id": "if-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "___ the page is slow, check the images.",
+       "answer": "If",
+       "options": [
+        "In case",
+        "In the case",
+        "If"
+       ],
+       "why": "You check only when it is slow: a condition."
+      },
+      {
+       "kind": "choose",
+       "prompt": "If they ___ us, we would have fixed it.",
+       "answer": "had told",
+       "options": [
+        "had told",
+        "would have told",
+        "would tell"
+       ],
+       "why": "Imaginary past: “if” + had + third form."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I'll wait until they answer.",
+       "extra": [
+        "will",
+        "would"
+       ],
+       "why": "After “until”, use the present."
+      },
+      {
+       "kind": "fix",
+       "prompt": "If I would be you, I would ask first.",
+       "answer": "If I were you, I would ask first.",
+       "accept": [
+        "If I was you, I would ask first.",
+        "I would ask first if I were you."
+       ],
+       "why": "“Would” goes in the result, not after “if”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "If the page is slow, check the images.",
+       "why": "You check only when it is slow: a condition."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "If they had told us, we would have fixed it.",
+       "extra": [
+        "tell"
+       ],
+       "why": "Imaginary past: “if” + had + third form."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Once the design will be ready, we can start.",
+       "answer": "Once the design is ready, we can start.",
+       "accept": [
+        "We can start once the design is ready."
+       ],
+       "why": "After “once”, use the present."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I'll wait until they answer.",
+       "why": "After “until”, use the present."
+      }
+     ]
+    },
+    {
+     "id": "if-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Unless you ___, I'll merge it today.",
+       "answer": "object",
+       "options": [
+        "will object",
+        "object",
+        "would object"
+       ],
+       "why": "“Unless” works like “if not”: present tense."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Even if it ___ a week, it's worth it.",
+       "answer": "takes",
+       "options": [
+        "will take",
+        "would take",
+        "takes"
+       ],
+       "why": "“Even if” also takes the present."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Unless you will object, I'll merge it today.",
+       "answer": "Unless you object, I'll merge it today.",
+       "accept": [
+        "I'll merge it today unless you object."
+       ],
+       "why": "“Unless” works like “if not”: present tense."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "If the page is slow, check the images.",
+       "why": "You check only when it is slow: a condition."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Even if it takes a week, it's worth it.",
+       "extra": [
+        "will",
+        "take"
+       ],
+       "why": "“Even if” also takes the present."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Unless you object, I'll merge it today.",
+       "why": "“Unless” works like “if not”: present tense."
+      },
+      {
+       "kind": "fix",
+       "prompt": "In case the page is slow, check the images.",
+       "answer": "If the page is slow, check the images.",
+       "accept": [
+        "Check the images if the page is slow."
+       ],
+       "why": "You check only when it is slow: a condition."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Even if it takes a week, it's worth it.",
+       "why": "“Even if” also takes the present."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "agree",
+   "title": "One does, many do",
+   "goal": "Match the verb to its subject",
+   "icon": "equal.circle.fill",
+   "color": "green",
+   "rule": "Find the real subject, then choose the verb. One thing: “the plugin works”. Many things: “the plugins work”. “People” is always plural. “Everyone”, “nobody” and “each” are singular. Say “there are” before a plural.",
+   "examples": [
+    {
+     "said": "People is waiting for an update.",
+     "better": "People are waiting for an update."
+    },
+    {
+     "said": "The agents knows how to do it.",
+     "better": "The agents know how to do it."
+    },
+    {
+     "said": "There's a few things we need to fix.",
+     "better": "There are a few things we need to fix."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "agree-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "People ___ waiting for an update.",
+       "answer": "are",
+       "options": [
+        "are",
+        "is",
+        "was"
+       ],
+       "why": "“People” is plural."
+      },
+      {
+       "kind": "choose",
+       "prompt": "The agents ___ how to do it.",
+       "answer": "know",
+       "options": [
+        "knows",
+        "know",
+        "is knowing"
+       ],
+       "why": "Many agents: no “s” on the verb."
+      },
+      {
+       "kind": "choose",
+       "prompt": "___ a few things we need to fix.",
+       "answer": "There are",
+       "options": [
+        "There's",
+        "It is",
+        "There are"
+       ],
+       "why": "Plural after it, so “there are”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "She still ___ the old version.",
+       "answer": "has",
+       "options": [
+        "has",
+        "have",
+        "having"
+       ],
+       "why": "He, she, it: “has”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Everyone ___ access to the board.",
+       "answer": "has",
+       "options": [
+        "have",
+        "has",
+        "are having"
+       ],
+       "why": "“Everyone” is singular."
+      },
+      {
+       "kind": "choose",
+       "prompt": "They ___ working on it yesterday.",
+       "answer": "were",
+       "options": [
+        "was",
+        "is",
+        "were"
+       ],
+       "why": "We, you, they: “were”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "People are waiting for an update.",
+       "why": "“People” is plural."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "The agents know how to do it.",
+       "why": "Many agents: no “s” on the verb."
+      }
+     ]
+    },
+    {
+     "id": "agree-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "People is waiting for an update.",
+       "answer": "People are waiting for an update.",
+       "accept": [],
+       "why": "“People” is plural."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "The agents know how to do it.",
+       "extra": [
+        "knows",
+        "is"
+       ],
+       "why": "Many agents: no “s” on the verb."
+      },
+      {
+       "kind": "fix",
+       "prompt": "There's a few things we need to fix.",
+       "answer": "There are a few things we need to fix.",
+       "accept": [
+        "There are a few things to fix."
+       ],
+       "why": "Plural after it, so “there are”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "She still has the old version.",
+       "extra": [
+        "have",
+        "having"
+       ],
+       "why": "He, she, it: “has”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "All of the parts ___ moving together.",
+       "answer": "are",
+       "options": [
+        "are",
+        "is",
+        "was"
+       ],
+       "why": "The subject is “parts”: plural."
+      },
+      {
+       "kind": "choose",
+       "prompt": "The plugin that ___ the site is old.",
+       "answer": "breaks",
+       "options": [
+        "break",
+        "breaks",
+        "are breaking"
+       ],
+       "why": "“That” points to one plugin: “breaks”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Everyone have access to the board.",
+       "answer": "Everyone has access to the board.",
+       "accept": [],
+       "why": "“Everyone” is singular."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "They were working on it yesterday.",
+       "why": "We, you, they: “were”."
+      }
+     ]
+    },
+    {
+     "id": "agree-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "The links that ___ work are at the bottom.",
+       "answer": "don't",
+       "options": [
+        "doesn't",
+        "isn't",
+        "don't"
+       ],
+       "why": "“That” points to many links: “don’t”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "One of the pages ___ missing.",
+       "answer": "is",
+       "options": [
+        "is",
+        "are",
+        "were"
+       ],
+       "why": "The subject is “one”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "All of the parts are moving together.",
+       "extra": [
+        "is",
+        "was"
+       ],
+       "why": "The subject is “parts”: plural."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The plugin that break the site is old.",
+       "answer": "The plugin that breaks the site is old.",
+       "accept": [],
+       "why": "“That” points to one plugin: “breaks”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "The links that don't work are at the bottom.",
+       "why": "“That” points to many links: “don’t”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "One of the pages is missing.",
+       "extra": [
+        "are",
+        "were"
+       ],
+       "why": "The subject is “one”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "They was working on it yesterday.",
+       "answer": "They were working on it yesterday.",
+       "accept": [],
+       "why": "We, you, they: “were”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "All of the parts are moving together.",
+       "why": "The subject is “parts”: plural."
+      }
+     ]
+    },
+    {
+     "id": "agree-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "The list of tasks ___ too long.",
+       "answer": "is",
+       "options": [
+        "are",
+        "is",
+        "were"
+       ],
+       "why": "The subject is “list”, not “tasks”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "It ___ on the budget.",
+       "answer": "depends",
+       "options": [
+        "depend",
+        "is depend",
+        "depends"
+       ],
+       "why": "He, she, it: add “s”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The list of tasks are too long.",
+       "answer": "The list of tasks is too long.",
+       "accept": [],
+       "why": "The subject is “list”, not “tasks”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "The links that don't work are at the bottom.",
+       "why": "“That” points to many links: “don’t”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "It depends on the budget.",
+       "extra": [
+        "depend",
+        "is"
+       ],
+       "why": "He, she, it: add “s”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "The list of tasks is too long.",
+       "why": "The subject is “list”, not “tasks”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The links that doesn't work are at the bottom.",
+       "answer": "The links that don't work are at the bottom.",
+       "accept": [],
+       "why": "“That” points to many links: “don’t”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "It depends on the budget.",
+       "why": "He, she, it: add “s”."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "articles",
+   "title": "A, the, or nothing",
+   "goal": "Put small words where English needs them",
+   "icon": "textformat.abc",
+   "color": "teal",
+   "rule": "First mention of one thing: “a” or “an”. We both know which one: “the”. Company and product names, and general things in the plural, take nothing: “WordPress”, “clients like fast websites”.",
+   "examples": [
+    {
+     "said": "We don't have About page.",
+     "better": "We don't have an About page."
+    },
+    {
+     "said": "I found it in the GitHub.",
+     "better": "I found it in GitHub."
+    },
+    {
+     "said": "I need answer from design team.",
+     "better": "I need an answer from the design team."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "articles-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "We don't have ___ page.",
+       "answer": "an About",
+       "options": [
+        "an About",
+        "About",
+        "a About"
+       ],
+       "why": "One page, first mention: “an” before a vowel sound."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I found it in ___.",
+       "answer": "GitHub",
+       "options": [
+        "the GitHub",
+        "GitHub",
+        "a GitHub"
+       ],
+       "why": "Product names take no article."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I need ___ from the design team.",
+       "answer": "an answer",
+       "options": [
+        "answer",
+        "the answers",
+        "an answer"
+       ],
+       "why": "Some answer (“an”) from a team we know (“the”)."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I'm ___ of simple tools.",
+       "answer": "a big fan",
+       "options": [
+        "a big fan",
+        "big fan",
+        "the big fan"
+       ],
+       "why": "One of many fans: “a”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "She is ___ specialist.",
+       "answer": "an SEO",
+       "options": [
+        "SEO",
+        "an SEO",
+        "a SEO"
+       ],
+       "why": "Jobs need “a” or “an”. “SEO” starts with the sound “es”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Websites need ___.",
+       "answer": "good hosting",
+       "options": [
+        "a good hosting",
+        "the good hosting",
+        "good hosting"
+       ],
+       "why": "“Hosting” can’t be counted, so no “a”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "We don't have an About page.",
+       "why": "One page, first mention: “an” before a vowel sound."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I found it in GitHub.",
+       "why": "Product names take no article."
+      }
+     ]
+    },
+    {
+     "id": "articles-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "We don't have About page.",
+       "answer": "We don't have an About page.",
+       "accept": [],
+       "why": "One page, first mention: “an” before a vowel sound."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I found it in GitHub.",
+       "extra": [
+        "the",
+        "a"
+       ],
+       "why": "Product names take no article."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I need answer from design team.",
+       "answer": "I need an answer from the design team.",
+       "accept": [],
+       "why": "Some answer (“an”) from a team we know (“the”)."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I'm a big fan of simple tools.",
+       "extra": [
+        "the"
+       ],
+       "why": "One of many fans: “a”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Can you open ___ in the email?",
+       "answer": "the first link",
+       "options": [
+        "the first link",
+        "first link",
+        "a first link"
+       ],
+       "why": "“First”, “last” and “same” take “the”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "We follow ___ every time.",
+       "answer": "the same process",
+       "options": [
+        "same process",
+        "the same process",
+        "a same process"
+       ],
+       "why": "Always “the same”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "She is SEO specialist.",
+       "answer": "She is an SEO specialist.",
+       "accept": [],
+       "why": "Jobs need “a” or “an”. “SEO” starts with the sound “es”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Websites need good hosting.",
+       "why": "“Hosting” can’t be counted, so no “a”."
+      }
+     ]
+    },
+    {
+     "id": "articles-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "It was ___.",
+       "answer": "a good idea",
+       "options": [
+        "good idea",
+        "the good idea",
+        "a good idea"
+       ],
+       "why": "One idea of many: “a”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "___ changed the rules again.",
+       "answer": "Google",
+       "options": [
+        "Google",
+        "The Google",
+        "A Google"
+       ],
+       "why": "Company names take no article."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Can you open the first link in the email?",
+       "extra": [
+        "a"
+       ],
+       "why": "“First”, “last” and “same” take “the”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "We follow same process every time.",
+       "answer": "We follow the same process every time.",
+       "accept": [],
+       "why": "Always “the same”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "It was a good idea.",
+       "why": "One idea of many: “a”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Google changed the rules again.",
+       "extra": [
+        "a"
+       ],
+       "why": "Company names take no article."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The websites need a good hosting.",
+       "answer": "Websites need good hosting.",
+       "accept": [],
+       "why": "“Hosting” can’t be counted, so no “a”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Can you open the first link in the email?",
+       "why": "“First”, “last” and “same” take “the”."
+      }
+     ]
+    },
+    {
+     "id": "articles-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Traffic changes ___.",
+       "answer": "over time",
+       "options": [
+        "over the time",
+        "over time",
+        "over a time"
+       ],
+       "why": "“Over time” is a fixed phrase."
+      },
+      {
+       "kind": "choose",
+       "prompt": "We have a meeting in ___.",
+       "answer": "an hour",
+       "options": [
+        "a hour",
+        "hour",
+        "an hour"
+       ],
+       "why": "“Hour” starts with a vowel sound: silent “h”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Traffic changes over the time.",
+       "answer": "Traffic changes over time.",
+       "accept": [],
+       "why": "“Over time” is a fixed phrase."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "It was a good idea.",
+       "why": "One idea of many: “a”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "We have a meeting in an hour.",
+       "extra": [],
+       "why": "“Hour” starts with a vowel sound: silent “h”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Traffic changes over time.",
+       "why": "“Over time” is a fixed phrase."
+      },
+      {
+       "kind": "fix",
+       "prompt": "It was good idea.",
+       "answer": "It was a good idea.",
+       "accept": [],
+       "why": "One idea of many: “a”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "We have a meeting in an hour.",
+       "why": "“Hour” starts with a vowel sound: silent “h”."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "questions",
+   "title": "Questions, and questions inside sentences",
+   "goal": "Swap the order only in a direct question",
+   "icon": "questionmark.bubble.fill",
+   "color": "violet",
+   "rule": "Direct question: helper verb first. “Why can’t we launch?” Question inside a sentence: normal order. “I don’t know why we can’t launch.” The same goes for “what it is”, “how it works”, “where the file is”.",
+   "examples": [
+    {
+     "said": "Why we can't use this plugin?",
+     "better": "Why can't we use this plugin?"
+    },
+    {
+     "said": "Do you know what is headless?",
+     "better": "Do you know what headless is?"
+    },
+    {
+     "said": "What it means?",
+     "better": "What does it mean?"
+    }
+   ],
+   "lessons": [
+    {
+     "id": "questions-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Why ___ use this plugin?",
+       "answer": "can't we",
+       "options": [
+        "can't we",
+        "we can't",
+        "we don't can"
+       ],
+       "why": "Direct question: helper before subject."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Do you know what ___?",
+       "answer": "headless is",
+       "options": [
+        "is headless",
+        "headless is",
+        "does headless"
+       ],
+       "why": "Inside a sentence, normal order."
+      },
+      {
+       "kind": "choose",
+       "prompt": "What ___?",
+       "answer": "does it mean",
+       "options": [
+        "it means",
+        "it does mean",
+        "does it mean"
+       ],
+       "why": "No helper verb yet, so add “does”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I don't know what ___ do.",
+       "answer": "we should",
+       "options": [
+        "we should",
+        "should we",
+        "do we should"
+       ],
+       "why": "Inside a sentence, normal order."
+      },
+      {
+       "kind": "choose",
+       "prompt": "How long ___?",
+       "answer": "does it take",
+       "options": [
+        "it takes",
+        "does it take",
+        "is it take"
+       ],
+       "why": "Add “does”, and the verb loses its “s”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Can you tell me where ___?",
+       "answer": "the file is",
+       "options": [
+        "is the file",
+        "does the file",
+        "the file is"
+       ],
+       "why": "The polite start is already the question."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Why can't we use this plugin?",
+       "why": "Direct question: helper before subject."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Do you know what headless is?",
+       "why": "Inside a sentence, normal order."
+      }
+     ]
+    },
+    {
+     "id": "questions-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "Why we can't use this plugin?",
+       "answer": "Why can't we use this plugin?",
+       "accept": [],
+       "why": "Direct question: helper before subject."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Do you know what headless is?",
+       "extra": [
+        "does"
+       ],
+       "why": "Inside a sentence, normal order."
+      },
+      {
+       "kind": "fix",
+       "prompt": "What it means?",
+       "answer": "What does it mean?",
+       "accept": [],
+       "why": "No helper verb yet, so add “does”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I don't know what we should do.",
+       "extra": [],
+       "why": "Inside a sentence, normal order."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Why ___ so slow?",
+       "answer": "is it",
+       "options": [
+        "is it",
+        "it is",
+        "does it"
+       ],
+       "why": "Direct question: “is” first."
+      },
+      {
+       "kind": "choose",
+       "prompt": "What is ___?",
+       "answer": "this meeting about",
+       "options": [
+        "this meeting is about",
+        "this meeting about",
+        "about this meeting is"
+       ],
+       "why": "One “is” is enough."
+      },
+      {
+       "kind": "fix",
+       "prompt": "How long it takes?",
+       "answer": "How long does it take?",
+       "accept": [],
+       "why": "Add “does”, and the verb loses its “s”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Can you tell me where the file is?",
+       "why": "The polite start is already the question."
+      }
+     ]
+    },
+    {
+     "id": "questions-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Explain to me how ___.",
+       "answer": "it works",
+       "options": [
+        "does it work",
+        "works it",
+        "it works"
+       ],
+       "why": "Say “explain to me”, then normal order."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Who ___ the site?",
+       "answer": "broke",
+       "options": [
+        "broke",
+        "did break",
+        "did broke"
+       ],
+       "why": "“Who” is the subject, so no “did”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Why is it so slow?",
+       "extra": [
+        "does"
+       ],
+       "why": "Direct question: “is” first."
+      },
+      {
+       "kind": "fix",
+       "prompt": "What is this meeting is about?",
+       "answer": "What is this meeting about?",
+       "accept": [],
+       "why": "One “is” is enough."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Explain to me how it works.",
+       "why": "Say “explain to me”, then normal order."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Who broke the site?",
+       "extra": [
+        "did",
+        "break"
+       ],
+       "why": "“Who” is the subject, so no “did”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Can you tell me where is the file?",
+       "answer": "Can you tell me where the file is?",
+       "accept": [],
+       "why": "The polite start is already the question."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Why is it so slow?",
+       "why": "Direct question: “is” first."
+      }
+     ]
+    },
+    {
+     "id": "questions-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "How hard ___ to build?",
+       "answer": "is it",
+       "options": [
+        "is",
+        "is it",
+        "it is"
+       ],
+       "why": "English needs “it” here."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I wonder why ___.",
+       "answer": "they left",
+       "options": [
+        "did they leave",
+        "they did left",
+        "they left"
+       ],
+       "why": "Inside a sentence there is no “did”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "How hard is to build it?",
+       "answer": "How hard is it to build?",
+       "accept": [
+        "How hard is it to build it?"
+       ],
+       "why": "English needs “it” here."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Explain to me how it works.",
+       "why": "Say “explain to me”, then normal order."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I wonder why they left.",
+       "extra": [
+        "did",
+        "leave"
+       ],
+       "why": "Inside a sentence there is no “did”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "How hard is it to build?",
+       "why": "English needs “it” here."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Explain me how does it work.",
+       "answer": "Explain to me how it works.",
+       "accept": [
+        "Explain how it works to me."
+       ],
+       "why": "Say “explain to me”, then normal order."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I wonder why they left.",
+       "why": "Inside a sentence there is no “did”."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "verbs",
+   "title": "Verb partners",
+   "goal": "Choose “to do”, “doing” or “do” after a verb",
+   "icon": "link",
+   "color": "coral",
+   "rule": "The first verb decides the form of the second. Want, need, decide + to do. Start, avoid, require + doing. Let, make, help + do. The negative is “not to do”: “I decided not to change it.” Short objects go in the middle: “set it up”.",
+   "examples": [
+    {
+     "said": "I decided to do not change it.",
+     "better": "I decided not to change it."
+    },
+    {
+     "said": "How do I set up it?",
+     "better": "How do I set it up?"
+    },
+    {
+     "said": "Let the team to decide.",
+     "better": "Let the team decide."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "verbs-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "I decided ___ it.",
+       "answer": "not to change",
+       "options": [
+        "not to change",
+        "to do not change",
+        "to not changing"
+       ],
+       "why": "“Not” goes before “to”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "How do I ___?",
+       "answer": "set it up",
+       "options": [
+        "set up it",
+        "set it up",
+        "it set up"
+       ],
+       "why": "“It” goes in the middle."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Let the team ___.",
+       "answer": "decide",
+       "options": [
+        "to decide",
+        "deciding",
+        "decide"
+       ],
+       "why": "“Let” someone “do”, without “to”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "This will prevent bots ___ the site.",
+       "answer": "from crawling",
+       "options": [
+        "from crawling",
+        "to crawl",
+        "crawl"
+       ],
+       "why": "Prevent someone from doing."
+      },
+      {
+       "kind": "choose",
+       "prompt": "It requires ___ everything.",
+       "answer": "rebuilding",
+       "options": [
+        "to rebuild",
+        "rebuilding",
+        "rebuild"
+       ],
+       "why": "“Require” + doing."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I suggest ___ our version.",
+       "answer": "you use",
+       "options": [
+        "you to use",
+        "you using",
+        "you use"
+       ],
+       "why": "Suggest that someone do something, no “to”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "I decided not to change it.",
+       "why": "“Not” goes before “to”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "How do I set it up?",
+       "why": "“It” goes in the middle."
+      }
+     ]
+    },
+    {
+     "id": "verbs-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "I decided to do not change it.",
+       "answer": "I decided not to change it.",
+       "accept": [],
+       "why": "“Not” goes before “to”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "How do I set it up?",
+       "extra": [],
+       "why": "“It” goes in the middle."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Let the team to decide.",
+       "answer": "Let the team decide.",
+       "accept": [],
+       "why": "“Let” someone “do”, without “to”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "This will prevent bots from crawling the site.",
+       "extra": [
+        "to",
+        "crawl"
+       ],
+       "why": "Prevent someone from doing."
+      },
+      {
+       "kind": "choose",
+       "prompt": "We need to stop ___ time.",
+       "answer": "wasting",
+       "options": [
+        "wasting",
+        "to waste",
+        "waste"
+       ],
+       "why": "“Stop” + doing means the action ends."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I'm looking forward to ___ it.",
+       "answer": "seeing",
+       "options": [
+        "see",
+        "seeing",
+        "have seen"
+       ],
+       "why": "This “to” is a preposition, so + “-ing”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "It requires to rebuild everything.",
+       "answer": "It requires rebuilding everything.",
+       "accept": [],
+       "why": "“Require” + doing."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "I suggest you use our version.",
+       "why": "Suggest that someone do something, no “to”."
+      }
+     ]
+    },
+    {
+     "id": "verbs-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "I want ___ it.",
+       "answer": "you to check",
+       "options": [
+        "that you check",
+        "you check",
+        "you to check"
+       ],
+       "why": "Want someone to do something."
+      },
+      {
+       "kind": "choose",
+       "prompt": "It ___ time.",
+       "answer": "lets us save",
+       "options": [
+        "lets us save",
+        "allows to save",
+        "lets us to save"
+       ],
+       "why": "Allow someone to do, or simply let someone do."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "We need to stop wasting time.",
+       "extra": [
+        "waste"
+       ],
+       "why": "“Stop” + doing means the action ends."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I'm looking forward to see it.",
+       "answer": "I'm looking forward to seeing it.",
+       "accept": [],
+       "why": "This “to” is a preposition, so + “-ing”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "I want you to check it.",
+       "why": "Want someone to do something."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "It lets us save time.",
+       "extra": [
+        "allows",
+        "to"
+       ],
+       "why": "Allow someone to do, or simply let someone do."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I suggest you to use our version.",
+       "answer": "I suggest you use our version.",
+       "accept": [
+        "I suggest using our version.",
+        "I suggest that you use our version."
+       ],
+       "why": "Suggest that someone do something, no “to”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "We need to stop wasting time.",
+       "why": "“Stop” + doing means the action ends."
+      }
+     ]
+    },
+    {
+     "id": "verbs-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "We used to ___ like that.",
+       "answer": "work",
+       "options": [
+        "working",
+        "work",
+        "worked"
+       ],
+       "why": "A past habit: “used to” + do."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Please ___.",
+       "answer": "turn it off",
+       "options": [
+        "turn off it",
+        "it turn off",
+        "turn it off"
+       ],
+       "why": "“It” goes in the middle."
+      },
+      {
+       "kind": "fix",
+       "prompt": "We used to working like that.",
+       "answer": "We used to work like that.",
+       "accept": [],
+       "why": "A past habit: “used to” + do."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I want you to check it.",
+       "why": "Want someone to do something."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Please turn it off.",
+       "extra": [],
+       "why": "“It” goes in the middle."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "We used to work like that.",
+       "why": "A past habit: “used to” + do."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I want that you check it.",
+       "answer": "I want you to check it.",
+       "accept": [],
+       "why": "Want someone to do something."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Please turn it off.",
+       "why": "“It” goes in the middle."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prepositions",
+   "title": "Small words, natural phrases",
+   "goal": "Learn the phrase, not the single word",
+   "icon": "puzzlepiece.extension.fill",
+   "color": "amber",
+   "rule": "Prepositions rarely translate word for word. Learn them as part of a phrase: in my opinion, on the website, at the same time, pay attention to, depend on. Swap heavy phrases for short ones: “about” instead of “related to”.",
+   "examples": [
+    {
+     "said": "For my opinion, it's ready.",
+     "better": "In my opinion, it's ready."
+    },
+    {
+     "said": "Look on this page.",
+     "better": "Look at this page."
+    },
+    {
+     "said": "Nobody paid attention for it.",
+     "better": "Nobody paid attention to it."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "prepositions-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "___ my opinion, it's ready.",
+       "answer": "In",
+       "options": [
+        "In",
+        "For",
+        "On"
+       ],
+       "why": "Fixed phrase: “in my opinion”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Look ___ this page.",
+       "answer": "at",
+       "options": [
+        "on",
+        "at",
+        "to"
+       ],
+       "why": "Look at something."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Nobody paid attention ___ it.",
+       "answer": "to",
+       "options": [
+        "for",
+        "on",
+        "to"
+       ],
+       "why": "Pay attention to something."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I found it ___.",
+       "answer": "on the internet",
+       "options": [
+        "on the internet",
+        "in the internet",
+        "in internet"
+       ],
+       "why": "On the internet, on the website, on the page."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Let's do one page ___.",
+       "answer": "at a time",
+       "options": [
+        "per time",
+        "at a time",
+        "in a time"
+       ],
+       "why": "Fixed phrase: “one at a time”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "How ___ are left?",
+       "answer": "many tasks",
+       "options": [
+        "much tasks",
+        "much task",
+        "many tasks"
+       ],
+       "why": "You can count tasks, so “many”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "In my opinion, it's ready.",
+       "why": "Fixed phrase: “in my opinion”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Look at this page.",
+       "why": "Look at something."
+      }
+     ]
+    },
+    {
+     "id": "prepositions-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "For my opinion, it's ready.",
+       "answer": "In my opinion, it's ready.",
+       "accept": [],
+       "why": "Fixed phrase: “in my opinion”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Look at this page.",
+       "extra": [
+        "on",
+        "to"
+       ],
+       "why": "Look at something."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Nobody paid attention for it.",
+       "answer": "Nobody paid attention to it.",
+       "accept": [],
+       "why": "Pay attention to something."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I found it on the internet.",
+       "extra": [
+        "in"
+       ],
+       "why": "On the internet, on the website, on the page."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Thanks for the ___.",
+       "answer": "feedback",
+       "options": [
+        "feedback",
+        "feedbacks",
+        "feedback's"
+       ],
+       "why": "Feedback, information and advice have no plural."
+      },
+      {
+       "kind": "choose",
+       "prompt": "It depends ___ the client.",
+       "answer": "on",
+       "options": [
+        "from",
+        "on",
+        "of"
+       ],
+       "why": "Depend on something."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Let's do one page per time.",
+       "answer": "Let's do one page at a time.",
+       "accept": [],
+       "why": "Fixed phrase: “one at a time”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "How many tasks are left?",
+       "why": "You can count tasks, so “many”."
+      }
+     ]
+    },
+    {
+     "id": "prepositions-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "I'll finish it ___ Friday.",
+       "answer": "by",
+       "options": [
+        "until",
+        "to",
+        "by"
+       ],
+       "why": "A deadline is “by”. “Until” means all the time up to then."
+      },
+      {
+       "kind": "choose",
+       "prompt": "We chose one tool ___ another.",
+       "answer": "over",
+       "options": [
+        "over",
+        "above",
+        "upon"
+       ],
+       "why": "Choose one over another."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Thanks for the feedback.",
+       "extra": [
+        "feedbacks",
+        "feedback's"
+       ],
+       "why": "Feedback, information and advice have no plural."
+      },
+      {
+       "kind": "fix",
+       "prompt": "It depends from the client.",
+       "answer": "It depends on the client.",
+       "accept": [],
+       "why": "Depend on something."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "I'll finish it by Friday.",
+       "why": "A deadline is “by”. “Until” means all the time up to then."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "We chose one tool over another.",
+       "extra": [
+        "above",
+        "upon"
+       ],
+       "why": "Choose one over another."
+      },
+      {
+       "kind": "fix",
+       "prompt": "How much tasks are left?",
+       "answer": "How many tasks are left?",
+       "accept": [],
+       "why": "You can count tasks, so “many”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Thanks for the feedback.",
+       "why": "Feedback, information and advice have no plural."
+      }
+     ]
+    },
+    {
+     "id": "prepositions-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "It's the same ___ before.",
+       "answer": "as",
+       "options": [
+        "like",
+        "as",
+        "than"
+       ],
+       "why": "The same as."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I have a question ___ the budget.",
+       "answer": "about",
+       "options": [
+        "related to",
+        "for",
+        "about"
+       ],
+       "why": "“About” is shorter and more natural."
+      },
+      {
+       "kind": "fix",
+       "prompt": "It's the same like before.",
+       "answer": "It's the same as before.",
+       "accept": [],
+       "why": "The same as."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I'll finish it by Friday.",
+       "why": "A deadline is “by”. “Until” means all the time up to then."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I have a question about the budget.",
+       "extra": [
+        "related",
+        "to"
+       ],
+       "why": "“About” is shorter and more natural."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "It's the same as before.",
+       "why": "The same as."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I'll finish it until Friday.",
+       "answer": "I'll finish it by Friday.",
+       "accept": [],
+       "why": "A deadline is “by”. “Until” means all the time up to then."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I have a question about the budget.",
+       "why": "“About” is shorter and more natural."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tense",
+   "title": "Now, already, and “be”",
+   "goal": "Choose the right time and never drop “be”",
+   "icon": "clock.fill",
+   "color": "blue",
+   "rule": "Happening now needs “be”: “the team is working”. A result that matters now: “I’ve already sent it”. A finished time (yesterday, last week): past simple. For states like have, know and need, use the simple form: “tools we have”.",
+   "examples": [
+    {
+     "said": "The team working on it now.",
+     "better": "The team is working on it now."
+    },
+    {
+     "said": "I already sent it two times this week, check it.",
+     "better": "I've already sent it twice this week, so please check it."
+    },
+    {
+     "said": "I have sent it yesterday.",
+     "better": "I sent it yesterday."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "tense-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "The team ___ on it now.",
+       "answer": "is working",
+       "options": [
+        "is working",
+        "working",
+        "work"
+       ],
+       "why": "Happening now: “be” + “-ing”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I've already ___ this week.",
+       "answer": "sent it twice",
+       "options": [
+        "send it twice",
+        "sent it twice",
+        "sended it two times"
+       ],
+       "why": "“Already”, result now: have + third form."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I ___ it yesterday.",
+       "answer": "sent",
+       "options": [
+        "have sent",
+        "was sent",
+        "sent"
+       ],
+       "why": "“Yesterday” is finished: past simple."
+      },
+      {
+       "kind": "choose",
+       "prompt": "We ___ three tools for that.",
+       "answer": "have",
+       "options": [
+        "have",
+        "are having",
+        "having"
+       ],
+       "why": "Owning is a state, so no “-ing”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "The site ___ almost ready.",
+       "answer": "is",
+       "options": [
+        "be",
+        "is",
+        "has"
+       ],
+       "why": "Every sentence needs a verb: “is”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I ___ here since 2020.",
+       "answer": "have worked",
+       "options": [
+        "work",
+        "am working",
+        "have worked"
+       ],
+       "why": "Started in the past and still true: present perfect."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "The team is working on it now.",
+       "why": "Happening now: “be” + “-ing”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I've already sent it twice this week, so please check it.",
+       "why": "“Already”, result now: have + third form."
+      }
+     ]
+    },
+    {
+     "id": "tense-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "The team working on it now.",
+       "answer": "The team is working on it now.",
+       "accept": [],
+       "why": "Happening now: “be” + “-ing”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I've already sent it twice this week, so please check it.",
+       "extra": [
+        "send",
+        "sended"
+       ],
+       "why": "“Already”, result now: have + third form."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I have sent it yesterday.",
+       "answer": "I sent it yesterday.",
+       "accept": [],
+       "why": "“Yesterday” is finished: past simple."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "We have three tools for that.",
+       "extra": [
+        "are",
+        "having"
+       ],
+       "why": "Owning is a state, so no “-ing”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "He didn't ___ to the call.",
+       "answer": "come",
+       "options": [
+        "come",
+        "came",
+        "comes"
+       ],
+       "why": "“Did” already shows the past."
+      },
+      {
+       "kind": "choose",
+       "prompt": "It was ___ three times.",
+       "answer": "shown",
+       "options": [
+        "showed",
+        "shown",
+        "show"
+       ],
+       "why": "Show, showed, shown."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The site almost ready.",
+       "answer": "The site is almost ready.",
+       "accept": [
+        "The site's almost ready."
+       ],
+       "why": "Every sentence needs a verb: “is”."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "I've worked here since 2020.",
+       "why": "Started in the past and still true: present perfect."
+      }
+     ]
+    },
+    {
+     "id": "tense-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Google ___ the rules very fast.",
+       "answer": "is changing",
+       "options": [
+        "changing",
+        "change",
+        "is changing"
+       ],
+       "why": "Happening now: don’t drop “is”."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Did you ___ the report?",
+       "answer": "finish",
+       "options": [
+        "finish",
+        "finished",
+        "finishing"
+       ],
+       "why": "“Did” + base form."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "He didn't come to the call.",
+       "extra": [
+        "came",
+        "comes"
+       ],
+       "why": "“Did” already shows the past."
+      },
+      {
+       "kind": "fix",
+       "prompt": "It was showed three times.",
+       "answer": "It was shown three times.",
+       "accept": [],
+       "why": "Show, showed, shown."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Google is changing the rules very fast.",
+       "why": "Happening now: don’t drop “is”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Did you finish the report?",
+       "extra": [
+        "finished",
+        "finishing"
+       ],
+       "why": "“Did” + base form."
+      },
+      {
+       "kind": "fix",
+       "prompt": "I work here since 2020.",
+       "answer": "I've worked here since 2020.",
+       "accept": [
+        "I've been working here since 2020."
+       ],
+       "why": "Started in the past and still true: present perfect."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "He didn't come to the call.",
+       "why": "“Did” already shows the past."
+      }
+     ]
+    },
+    {
+     "id": "tense-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "They ___ right now.",
+       "answer": "are blocked",
+       "options": [
+        "blocked",
+        "are blocked",
+        "are block"
+       ],
+       "why": "A state now: “be” + third form."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I ___ with this plan.",
+       "answer": "don't agree",
+       "options": [
+        "'m not agree",
+        "not agree",
+        "don't agree"
+       ],
+       "why": "“Agree” is a verb, so “don’t agree”."
+      },
+      {
+       "kind": "fix",
+       "prompt": "They blocked right now.",
+       "answer": "They are blocked right now.",
+       "accept": [],
+       "why": "A state now: “be” + third form."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Google is changing the rules very fast.",
+       "why": "Happening now: don’t drop “is”."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I don't agree with this plan.",
+       "extra": [
+        "'m",
+        "not"
+       ],
+       "why": "“Agree” is a verb, so “don’t agree”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "They are blocked right now.",
+       "why": "A state now: “be” + third form."
+      },
+      {
+       "kind": "fix",
+       "prompt": "Google changing the rules very fast.",
+       "answer": "Google is changing the rules very fast.",
+       "accept": [],
+       "why": "Happening now: don’t drop “is”."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I don't agree with this plan.",
+       "why": "“Agree” is a verb, so “don’t agree”."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clear",
+   "title": "Speak clearly, land the point",
+   "goal": "Fewer fillers, one point per sentence",
+   "icon": "megaphone.fill",
+   "color": "pink",
+   "rule": "Say the point first, then one reason, then stop. A silent second sounds more confident than “like” or “you know”. Replace “super” and “that’s like” with a precise word, or with nothing.",
+   "examples": [
+    {
+     "said": "It's like, you know, like a big problem.",
+     "better": "It's a big problem."
+    },
+    {
+     "said": "So basically what I'm trying to say is we need more time.",
+     "better": "We need more time."
+    },
+    {
+     "said": "That's super important.",
+     "better": "That's really important."
+    }
+   ],
+   "lessons": [
+    {
+     "id": "clear-1",
+     "title": "Spot it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "It's ___.",
+       "answer": "a big problem",
+       "options": [
+        "a big problem",
+        "like a big problem",
+        "like, you know, a big problem"
+       ],
+       "why": "Remove the filler: the sentence gets stronger."
+      },
+      {
+       "kind": "choose",
+       "prompt": "___ more time.",
+       "answer": "We need",
+       "options": [
+        "I'm trying to say we need",
+        "We need",
+        "So basically we need"
+       ],
+       "why": "Start with the point."
+      },
+      {
+       "kind": "choose",
+       "prompt": "That's ___ important.",
+       "answer": "really",
+       "options": [
+        "super",
+        "super very",
+        "really"
+       ],
+       "why": "Vary “super”: really, very, extremely."
+      },
+      {
+       "kind": "choose",
+       "prompt": "___ we should wait.",
+       "answer": "I think",
+       "options": [
+        "I think",
+        "I guess that maybe",
+        "Probably maybe"
+       ],
+       "why": "One soft word is enough."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I ___.",
+       "answer": "see it differently",
+       "options": [
+        "say it's nonsense",
+        "see it differently",
+        "don't see nothing"
+       ],
+       "why": "Disagree with the idea without attacking it."
+      },
+      {
+       "kind": "choose",
+       "prompt": "Can you ___ today?",
+       "answer": "approve this",
+       "options": [
+        "receive approval on this",
+        "make approval",
+        "approve this"
+       ],
+       "why": "End with a clear request and a time."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "It's a big problem.",
+       "why": "Remove the filler: the sentence gets stronger."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "We need more time.",
+       "why": "Start with the point."
+      }
+     ]
+    },
+    {
+     "id": "clear-2",
+     "title": "Fix it",
+     "exercises": [
+      {
+       "kind": "fix",
+       "prompt": "It's like, you know, like a big problem.",
+       "answer": "It's a big problem.",
+       "accept": [],
+       "why": "Remove the filler: the sentence gets stronger."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "We need more time.",
+       "extra": [
+        "i'm",
+        "trying"
+       ],
+       "why": "Start with the point."
+      },
+      {
+       "kind": "fix",
+       "prompt": "That's super important.",
+       "answer": "That's really important.",
+       "accept": [
+        "That's very important.",
+        "That's extremely important.",
+        "That's important."
+       ],
+       "why": "Vary “super”: really, very, extremely."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I think we should wait.",
+       "extra": [
+        "guess",
+        "that"
+       ],
+       "why": "One soft word is enough."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I recommend ___ until Monday.",
+       "answer": "waiting",
+       "options": [
+        "waiting",
+        "to wait",
+        "that waiting"
+       ],
+       "why": "One strong verb beats a noun phrase."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I chose it ___ it's faster.",
+       "answer": "because",
+       "options": [
+        "the reason why is because",
+        "because",
+        "by reason"
+       ],
+       "why": "One “because” is enough."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I see it differently.",
+       "extra": [
+        "say",
+        "it's"
+       ],
+       "why": "Disagree with the idea without attacking it."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Can you approve this today?",
+       "why": "End with a clear request and a time."
+      }
+     ]
+    },
+    {
+     "id": "clear-3",
+     "title": "Build it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "Does that ___?",
+       "answer": "make sense",
+       "options": [
+        "understand",
+        "have sense",
+        "make sense"
+       ],
+       "why": "A friendlier way to check."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I'm blocked ___ two things.",
+       "answer": "by",
+       "options": [
+        "by",
+        "of",
+        "from"
+       ],
+       "why": "Give a number, then name them."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I recommend waiting until Monday.",
+       "extra": [
+        "to",
+        "wait"
+       ],
+       "why": "One strong verb beats a noun phrase."
+      },
+      {
+       "kind": "fix",
+       "prompt": "The reason why is because it's faster.",
+       "answer": "I chose it because it's faster.",
+       "accept": [],
+       "why": "One “because” is enough."
+      },
+      {
+       "kind": "listen",
+       "prompt": "",
+       "answer": "Does that make sense?",
+       "why": "A friendlier way to check."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I'm blocked by two things.",
+       "extra": [
+        "of",
+        "from"
+       ],
+       "why": "Give a number, then name them."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Can you approve this today?",
+       "extra": [
+        "receive",
+        "approval"
+       ],
+       "why": "End with a clear request and a time."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I recommend waiting until Monday.",
+       "why": "One strong verb beats a noun phrase."
+      }
+     ]
+    },
+    {
+     "id": "clear-4",
+     "title": "Say it",
+     "exercises": [
+      {
+       "kind": "choose",
+       "prompt": "To ___, we launch on Friday.",
+       "answer": "sum up",
+       "options": [
+        "sum",
+        "sum up",
+        "summary"
+       ],
+       "why": "Finish with the decision, then stop."
+      },
+      {
+       "kind": "choose",
+       "prompt": "I'm not sure, but ___ today.",
+       "answer": "I'll find out",
+       "options": [
+        "I find out",
+        "I'll find",
+        "I'll find out"
+       ],
+       "why": "Say what you will do next."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "To sum up, we launch on Friday.",
+       "extra": [
+        "summary",
+        "let"
+       ],
+       "why": "Finish with the decision, then stop."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "Does that make sense?",
+       "why": "A friendlier way to check."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "I'm not sure, but I'll find out today.",
+       "extra": [
+        "i",
+        "don't"
+       ],
+       "why": "Say what you will do next."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "To sum up, we launch on Friday.",
+       "why": "Finish with the decision, then stop."
+      },
+      {
+       "kind": "build",
+       "prompt": "",
+       "answer": "Does that make sense?",
+       "extra": [
+        "understand",
+        "have"
+       ],
+       "why": "A friendlier way to check."
+      },
+      {
+       "kind": "speak",
+       "prompt": "",
+       "answer": "I'm not sure, but I'll find out today.",
+       "why": "Say what you will do next."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -22,7 +22,7 @@ final class HotkeyManager {
     private var localMonitor: Any?
     private var isOptionDown = false
     private var isControlDown = false
-    private var commandArmed = false // Shift held during a Right-Control hold → command mode
+    private(set) var commandArmed = false // Shift held during a Right-Control hold → command mode
     private var lastCapsTrigger = Date.distantPast
 
     var onPress: (() -> Void)?              // hold semantics (Right Option / Right Control)

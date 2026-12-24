@@ -62,7 +62,7 @@ struct ConversationView: View {
                     }
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.black.opacity(0.05)))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line))
                 }.buttonStyle(.plain)
             }
             Spacer()
@@ -123,7 +123,7 @@ struct ConversationView: View {
                 Image(systemName: recording ? "stop.circle.fill" : "mic.fill")
             }.buttonStyle(LWFSecondaryButton()).disabled(thinking)
             Button("Send", action: send)
-                .buttonStyle(LWFPrimaryButton())
+                .buttonStyle(ChunkyButton())
                 .disabled(thinking || input.trimmingCharacters(in: .whitespaces).isEmpty)
         }.padding(12)
     }

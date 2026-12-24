@@ -196,6 +196,6 @@ text should appear.
 
 Architecture, design specs, and the build history live in `README.md` and
 `docs/superpowers/`. Build: `./app/build-app.sh`. Headless tests: the `*test` subcommands
-(`selftest`, `cleanuptest`, `transformtest`, `nudgetest`, `convtest`, `liststest`,
+(`selftest`, `speechtest`, `coursetest`, `typetest`, `cleanuptest`, `transformtest`, `nudgetest`, `convtest`, `liststest`,
 `sm2test`, `learntest`, `quiztest`). Zero third-party Swift dependencies — pure SwiftUI +
 AppKit, built with `swift build`, no Xcode project.
