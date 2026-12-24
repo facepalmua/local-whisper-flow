@@ -5,6 +5,8 @@ import Foundation
 struct LiveTranscript {
     private(set) var text = ""
     private var heldStop = ""           // the last phrase's full stop: the next one may continue its sentence
+    /// Everything, once nothing more is coming.
+    var full: String { text + heldStop }
     private var previous: [String] = [] // last hypothesis for the open phrase
     private var used = 0                // words of the open phrase already in `text`
 
@@ -75,7 +77,9 @@ final class LiveDictation {
             guard let self else { return }
             closing -= 1
             transcript.close(raw)
-            onText?(transcript.text, transcript.text)
+            // After the release the last words go out at once; the cleanup corrects them later.
+            let now = stopped && closing == 0 ? transcript.full : transcript.text
+            onText?(now, now)
         }
     }
 
@@ -87,6 +91,7 @@ final class LiveDictation {
         let settled = end - voice >= Self.rate * 3 / 10
         if let p = pass, p.start == start {
             guard voice > p.end || (settled && !p.settled) else { return }     // nothing new to hear
+            if voice > p.end { session.dropEarly() }
             guard end - p.end >= Self.rate / 4 else { return }
         }
         let audio = Array(samples[start...]), previous = DictationSession.open(session.lastRaw)
@@ -101,6 +106,7 @@ final class LiveDictation {
                   !QuickPolish.isHallucination(heard, voicedSeconds: segmenter.voicedSeconds) else { return }
             let preview = transcript.hear(QuickPolish.apply(heard), settled: settled)
             onText?(transcript.text, preview)
+            if settled, segmenter.lastVoiced <= end { session.anticipate(heard) }
         }
     }
 

@@ -105,6 +105,9 @@ final class Orchestrator: ObservableObject {
     private var liveTimer: Timer?
     private var typedLive = ""          // text already typed into the target app
     private var liveBroken = false      // the user clicked, typed or switched apps: hands off their cursor
+    private var wordsDone: Date?        // when the last spoken word was typed
+    private var finishing: DictationSession?
+    private var startNext = false       // the key went down while the last text was being corrected
     private var inputMonitor: Any?
     private var targetPid: pid_t?
     private var lastActivity = Date.distantPast
@@ -127,7 +130,7 @@ final class Orchestrator: ObservableObject {
         handsFree = now.timeIntervalSince(tappedAt) < 0.45
         pressedAt = now
         startDictation()
-        if status != .recording { handsFree = false }
+        if status != .recording, !startNext { handsFree = false }
     }
 
     private func keyUp(command: Bool) {
@@ -137,11 +140,16 @@ final class Orchestrator: ObservableObject {
     }
 
     private func startDictation() {
-        guard serversReady, status == .idle else { return }
+        guard serversReady, status == .idle else {
+            // Speaking again matters more than polishing the last text.
+            if finishing != nil { startNext = true; finishing?.hurry() }
+            return
+        }
         let front = NSWorkspace.shared.frontmostApplication
         targetApp = front?.localizedName
         targetPid = front?.processIdentifier
         typedLive = ""
+        wordsDone = nil
         liveBroken = false
         let live = LiveDictation(session: makeSession(), transcribe: liveTranscribe())
         live.onText = { [weak self] in self?.heard($0, preview: $1) }
@@ -164,7 +172,10 @@ final class Orchestrator: ObservableObject {
         }
         inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != TextInjector.eventMark else { return }
-            MainActor.assumeIsolated { self?.liveBroken = true }
+            MainActor.assumeIsolated {
+                self?.liveBroken = true
+                self?.finishing?.hurry()    // no correction any more, so nothing to wait for
+            }
         }
         let timer = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -208,7 +219,7 @@ final class Orchestrator: ObservableObject {
 
     /// New words: show them in the pill, and type the certain ones at the cursor.
     private func heard(_ certain: String, preview: String) {
-        guard status == .recording else { return }
+        guard [.recording, .transcribing, .cleaning].contains(status) else { return }
         overlay.setPartial(preview)
         // Command mode is only an instruction, so nothing may be typed for it.
         guard settings.liveTyping, !hotkey.commandArmed, !liveBroken, !certain.contains("\n"), certain.count > typedLive.count else { return }
@@ -218,6 +229,7 @@ final class Orchestrator: ObservableObject {
             liveBroken = true
         } else {
             typedLive = certain
+            if status != .recording { wordsDone = Date(); status = .cleaning }
         }
     }
 
@@ -229,7 +241,7 @@ final class Orchestrator: ObservableObject {
     }
 
     private func finishDictation(command: Bool) {
-        guard status == .recording else { return }
+        guard status == .recording else { startNext = false; return }
         let released = Date()
         liveTimer?.invalidate()
         let samples = recorder.snapshot()
@@ -241,10 +253,19 @@ final class Orchestrator: ObservableObject {
         self.live = nil
         lastActivity = Date()
         status = .transcribing
+        if command { live.onText = nil }        // an instruction: nothing more may be typed
+        // With the words already in place the correction can take its time.
+        live.session.patience = { [weak self] in
+            guard let self, !typedLive.isEmpty else { return 1.5 }
+            return liveBroken ? 0 : 5
+        }
+        finishing = command ? nil : live.session
         live.stop(samples)
         Task {
             await process(live: live, wav: wav, command: command, released: released)
             stopWatchingInput()
+            finishing = nil
+            if startNext { startNext = false; startDictation() }
         }
     }
 
@@ -286,7 +307,7 @@ final class Orchestrator: ObservableObject {
             var text = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
             var llmSeconds = out.llmSeconds
             // A list has to be formatted as a whole (possible only if the typed words can be replaced).
-            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", typedLive.isEmpty || canRevise,
+            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", !startNext, typedLive.isEmpty || canRevise,
                DictationSession.looksLikeList(out.raw) {
                 status = .cleaning
                 if let r = try? await ollama.cleanup(
@@ -308,11 +329,13 @@ final class Orchestrator: ObservableObject {
                 problem = await TextInjector.apply(TextInjector.edit(from: typedLive, to: text))
             } else {
                 // The cursor has moved: never delete anything, only add what is missing.
-                let rest = String(live.transcript.text.dropFirst(typedLive.count))
+                let rest = String(live.transcript.full.dropFirst(typedLive.count))
                 problem = rest.isEmpty ? nil : TextInjector.inject(rest)
             }
             lastError = problem // history is still recorded below
-            let wait = Date().timeIntervalSince(released)
+            // Words typed live: the wait ends with the last word, not with the correction.
+            let complete = typedLive == live.transcript.full ? max(wordsDone ?? released, released) : Date()
+            let wait = complete.timeIntervalSince(released)
 
             // Keep the audio so pronunciation can be analyzed later.
             let audioURL = Self.audioDir.appendingPathComponent("\(UUID().uuidString).wav")

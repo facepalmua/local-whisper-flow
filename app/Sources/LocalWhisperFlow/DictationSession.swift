@@ -39,6 +39,11 @@ final class DictationSession {
     private var cleanChain: Task<Void, Never>?
     private var pieces: [Piece] = []
     private var stt = 0.0, llm = 0.0
+    /// How long `balanced` may wait, asked when the last words are known.
+    var patience: (() -> Double)?
+    private var cleaning: [Task<Void, Never>] = []
+    private var early: (input: String, task: Task<(text: String, seconds: Double), Error>)?
+    private var hurried = false
     private var closed = false      // set when the budget ran out: late results are ignored
 
     init(speed: Speed, budget: Double = 2.0, transcribe: @escaping Transcribe,
@@ -72,14 +77,37 @@ final class DictationSession {
         }
     }
 
+    /// The speaker paused and may be done: clean this phrase now, before the key is released.
+    func anticipate(_ raw: String) {
+        let input = QuickPolish.apply(raw)
+        guard speed != .instant, let clean, CleanupPolicy.shouldClean(raw), early?.input != input else { return }
+        dropEarly()
+        early = (input, Task { try await clean(input) })
+    }
+
+    /// They went on talking.
+    func dropEarly() {
+        early?.task.cancel()
+        early = nil
+    }
+
+    /// Something more important came up: `finish()` returns with what is ready.
+    func hurry() { hurried = true }
+
     private func scheduleClean(_ i: Int) {
         guard speed != .instant, let clean, CleanupPolicy.shouldClean(pieces[i].raw) else { return }
+        let ready = early?.input == pieces[i].clean ? early?.task : nil
+        if ready == nil { dropEarly() } else { early = nil }
         let before = cleanChain
-        cleanChain = Task { @MainActor [weak self] in
+        let chain = Task { @MainActor [weak self] in
             await before?.value
-            guard let self, !closed, !Task.isCancelled else { return }
+            guard let self, !closed, !Task.isCancelled else { ready?.cancel(); return }
             let input = pieces[i].clean
-            if let r = try? await clean(input), !closed {
+            let result = await withTaskCancellationHandler {
+                if let r = try? await ready?.value { return Optional(r) }
+                return Task.isCancelled ? nil : try? await clean(input)
+            } onCancel: { ready?.cancel() }
+            if let r = result, !closed {
                 llm += r.seconds
                 if QuickPolish.isPlausible(r.text, for: input) {
                     pieces[i].clean = fix(r.text)
@@ -87,26 +115,21 @@ final class DictationSession {
                 }
             }
         }
+        cleanChain = chain
+        cleaning.append(chain)
     }
 
     /// Wait for the remaining work (bounded in `balanced`) and return everything.
     func finish() async throws -> Output {
         try await sttChain?.value
         if let chain = cleanChain {
-            if speed == .balanced {
-                await withTaskGroup(of: Void.self) { group in
-                    group.addTask { await chain.value }
-                    let limit = budget
-                    group.addTask { try? await Task.sleep(nanoseconds: UInt64(limit * 1e9)) }
-                    await group.next()
-                    closed = true
-                    chain.cancel()          // also aborts the HTTP request
-                    group.cancelAll()
-                }
-            } else {
-                await chain.value
-            }
+            var done = false
+            Task { @MainActor in await chain.value; done = true }
+            let end = speed == .polished ? Date.distantFuture : Date().addingTimeInterval(patience?() ?? budget)
+            while !done, !hurried, Date() < end { try? await Task.sleep(nanoseconds: 15_000_000) }
+            if !done { cleaning.forEach { $0.cancel() } }      // also aborts the HTTP requests
         }
+        dropEarly()
         closed = true
         return Output(raw: Self.compose(pieces, \.raw), text: Self.compose(pieces),
                       sttSeconds: stt, llmSeconds: llm,

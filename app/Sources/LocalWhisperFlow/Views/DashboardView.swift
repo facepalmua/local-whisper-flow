@@ -427,7 +427,7 @@ struct SettingsTab: View {
             Section("Speed and typing") {
                 Picker("Cleanup", selection: $settings.speed) {
                     Text("Instant: tidy up without a model").tag("instant")
-                    Text("Balanced: wait about 2 seconds at most").tag("balanced")
+                    Text("Balanced: correct the text if it's quick").tag("balanced")
                     Text("Polished: always wait for the model").tag("polished")
                 }
                 Toggle("Type while I'm still speaking", isOn: $settings.liveTyping)

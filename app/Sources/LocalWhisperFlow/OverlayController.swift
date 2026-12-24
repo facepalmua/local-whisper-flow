@@ -14,7 +14,8 @@ final class OverlayController {
         hideTask?.cancel()
         switch status {
         case .recording:
-            show(text: "Listening…", symbol: "mic.fill", tint: .red)
+            // The microphone needs a moment: say "Listening" only when sound arrives.
+            show(text: "One moment…", symbol: "mic.fill", tint: .red)
         case .transcribing:
             show(text: "Transcribing…", symbol: "waveform", tint: .orange)
         case .cleaning:
@@ -49,6 +50,7 @@ final class OverlayController {
     func setLevel(_ level: Float) {
         guard model.visible, model.symbol == "mic.fill" else { return }
         model.level = level
+        if level > 0, model.text == "One moment…" { model.text = "Listening…" }
     }
 
     /// Live partial transcript while recording (streaming display).

@@ -535,7 +535,7 @@ if args.count >= 2, args[1] == "speechtest" {
         let clip = tone(1.5) + [Int16](repeating: 0, count: 3200)
         ld.tick(clip); ld.stop(clip)
         let lo = try? await ls.finish(); try? await Task.sleep(nanoseconds: 150_000_000)
-        expect(lo?.text == "Please check the page." && ld.transcript.text == "Please check the page" && passes == 1, "release reuses the running pass, no repeats: “\(ld.transcript.text)” \(passes)", &f)
+        expect(lo?.text == "Please check the page." && ld.transcript.full == "Please check the page." && passes == 1, "release reuses the running pass, no repeats: “\(ld.transcript.text)” \(passes)", &f)
         expect(TextInjector.edit(from: "abc", to: "abc") == (0, ""), "nothing to correct", &f)
         expect(TextInjector.matches("isn't it", field: "Hello isn’t it", cursor: 14, selected: 0) && !TextInjector.matches("Can you", field: "Can you play", cursor: 7, selected: 5)
                && !TextInjector.matches("Can you", field: "Can yuo", cursor: 7, selected: 0) && !TextInjector.matches("abc", field: "ab", cursor: 9, selected: 0), "only corrects text it can recognise", &f)
@@ -552,6 +552,23 @@ if args.count >= 2, args[1] == "speechtest" {
         }
         let slow = session(.balanced, delay: 5); slow.add([1]); let t0 = Date(); let b = try? await slow.finish()
         expect(Date().timeIntervalSince(t0) < 1 && b?.text.hasPrefix("Phrase number 1") == true, "slow model → tidy text within the budget", &f)
+        // Cleanup that starts in the pause before the release, and one that is cut short.
+        var cleans = 0
+        @MainActor func counted(_ delay: Double) -> DictationSession {
+            DictationSession(speed: .balanced, budget: 0.1, transcribe: { _, _ in ("please check all of the pages again today", 0) }, fix: { $0 },
+                             clean: { t in cleans += 1; try await Task.sleep(nanoseconds: UInt64(delay * 1e9)); return (t + " CLEAN", delay) })
+        }
+        let ahead = counted(0.5); ahead.patience = { 0.3 }
+        ahead.anticipate("please check all of the pages again today"); try? await Task.sleep(nanoseconds: 400_000_000)
+        ahead.add([1]); let ao = try? await ahead.finish()
+        expect(ao?.text.hasSuffix("CLEAN") == true && cleans == 1, "cleanup started in the pause is reused", &f)
+        cleans = 0; let other = counted(0.01); other.patience = { 2 }
+        other.anticipate("please check all of the pages"); other.add([1]); let oo = try? await other.finish()
+        expect(oo?.text == "Please check all of the pages again today CLEAN", "an outdated early cleanup is ignored", &f)
+        let rush = counted(5); rush.patience = { 5 }; rush.add([1]); let r0 = Date()
+        Task { try? await Task.sleep(nanoseconds: 200_000_000); rush.hurry() }
+        let ro = try? await rush.finish()
+        expect(Date().timeIntervalSince(r0) < 1 && ro?.text.hasPrefix("Please check") == true && ro?.usedModel == false, "a new dictation cuts the cleanup short", &f)
         expect(DictationSession.looksLikeList("First, call them. Second, send it.") && !DictationSession.looksLikeList("The first page is slow."), "list detection", &f)
         expect(TextInjector.chunks("Hello 👩‍👩‍👧 world, this is a longer text").allSatisfy { $0.count <= 16 || String(utf16CodeUnits: $0, count: $0.count).count == 1 }
                && TextInjector.chunks("a👩‍👩‍👧b").map { String(utf16CodeUnits: $0, count: $0.count) }.joined() == "a👩‍👩‍👧b", "typing keeps emoji whole", &f)
@@ -636,9 +653,13 @@ if args.count >= 3, args[1] == "pipetest" {
                 try? await Task.sleep(nanoseconds: 120_000_000)
             }
             let typed = last, released = Date()
+            var complete = 0.0
+            let onText = live.onText
+            live.onText = { onText?($0, $1); complete = Date().timeIntervalSince(released) }
+            s.patience = { 5 }
             live.stop(samples)
             guard let out = try? await s.finish() else { print("  FAIL \(file)"); f += 1; continue }
-            print(String(format: "clip %5.1fs  phrases %d  shown %4.1fs  typed %4.1fs  WAIT %.2fs  (stt %.1f llm %.1f)", Double(samples.count) / 16000, out.phrases, shown ?? -1, first ?? -1,
+            print(String(format: "clip %5.1fs  phrases %d  shown %4.1fs  typed %4.1fs  WORDS DONE +%.2fs  CORRECTED +%.2fs  (stt %.1f llm %.1f)", Double(samples.count) / 16000, out.phrases, shown ?? -1, first ?? -1, complete,
                          Date().timeIntervalSince(released), out.sttSeconds, out.llmSeconds))
             if env["SHOW"] != nil { print("   \(out.text)") }
             if env["FAST"] == nil {
@@ -648,6 +669,7 @@ if args.count >= 3, args[1] == "pipetest" {
                 expect(live.transcript.text.split(separator: " ").count == all, "every word once", &f)
                 if samples.count > 16000 * 4 { expect((first ?? 99) < 4, "first words typed within 4 s", &f) }
             }
+            expect(env["FAST"] != nil || out.usedModel || !CleanupPolicy.shouldClean(out.raw), "the cleanup result is used", &f)
             if out.text.isEmpty { f += 1 }
         }
         return f
