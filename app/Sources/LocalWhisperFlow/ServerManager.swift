@@ -6,6 +6,15 @@ import Foundation
 /// If a server is already running (started by the user), it is left alone.
 /// Servers we spawn are terminated when the app quits.
 final class ServerManager {
+    /// Do `work`; if it fails, bring the server back once and do it again.
+    static func recovering<T>(_ work: () async throws -> T, revive: () async -> Bool) async throws -> T {
+        do { return try await work() } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+            guard await revive() else { throw error }
+            return try await work()
+        }
+    }
+
     static let whisperURL = URL(string: "http://127.0.0.1:8910")!
     static let ollamaURL = URL(string: "http://127.0.0.1:11434")!
 

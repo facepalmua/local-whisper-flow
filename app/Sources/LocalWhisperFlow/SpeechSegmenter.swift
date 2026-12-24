@@ -19,6 +19,7 @@ struct SpeechSegmenter {
     private var silentRun = 0
     private var voicedFrames = 0
     private(set) var lastVoiced = 0         // sample index where the last sound ended
+    private(set) var closedVoiceEnd = 0     // the same, for the phrase that closed last
 
     init(config: Config = Config()) {
         self.config = config
@@ -63,6 +64,7 @@ struct SpeechSegmenter {
     private mutating func close(at end: Int) -> Range<Int> {
         let range = segmentStart..<max(end, segmentStart)
         segmentStart = range.upperBound
+        closedVoiceEnd = min(lastVoiced, range.upperBound)
         let carried = max(0, (cursor - segmentStart) / frame)
         frames = Array(frames.suffix(carried))
         let threshold = max(floor * 3, 0.006)

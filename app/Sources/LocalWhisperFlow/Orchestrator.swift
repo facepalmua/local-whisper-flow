@@ -70,23 +70,44 @@ final class Orchestrator: ObservableObject {
         }
         hotkey.start()
 
-        Task {
-            if let err = await servers.ensureWhisperServer(
-                modelPath: settings.whisperModelPath, prompt: settings.customVocabulary) {
-                lastError = err
-                status = .error
-                return
+        recorder.onLost = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.lastError = "The microphone was disconnected. The words before that were kept."
+                self?.finishDictation(command: false)
             }
-            if let err = await servers.ensureOllama() {
-                lastError = err
-                status = .error
-                return
-            }
-            serversReady = true
-            status = .idle
-            Task { await whisper.warmUp() }
-            Task { await ollama.warmUp(model: settings.ollamaModel) }
         }
+        Task { await startServers() }
+    }
+
+    private var startingServers = false
+    private var startProblem: String?
+
+    /// Speech-to-text is all that dictation needs. The cleanup model may come later or
+    /// not at all: the text is then tidied without it.
+    private func startServers() async {
+        guard !startingServers else { return }
+        startingServers = true
+        defer { startingServers = false }
+        status = .startingServers
+        if let err = await reviveWhisper() {
+            startProblem = err + " — press the dictation key to try again."
+            lastError = startProblem
+            status = .error
+            return
+        }
+        serversReady = true
+        if lastError == startProblem { lastError = nil }
+        status = .idle
+        Task { await whisper.warmUp() }
+        Task {
+            if let err = await servers.ensureOllama() { lastError = err + ". Dictation works, without the cleanup." } else {
+                await ollama.warmUp(model: settings.ollamaModel)
+            }
+        }
+    }
+
+    private func reviveWhisper() async -> String? {
+        await servers.ensureWhisperServer(modelPath: settings.whisperModelPath, prompt: settings.customVocabulary)
     }
 
     func shutdown() {
@@ -107,7 +128,13 @@ final class Orchestrator: ObservableObject {
     private var liveBroken = false      // the user clicked, typed or switched apps: hands off their cursor
     private var wordsDone: Date?        // when the last spoken word was typed
     private var finishing: DictationSession?
-    private var startNext = false       // the key went down while the last text was being corrected
+    private var next: Next?             // the key went down while the last text was still being worked on
+    private struct Next {
+        let app: NSRunningApplication?
+        var started = Date()
+        var released: (command: Bool, samples: Int)?    // the key is up again: how much was spoken
+    }
+    private var releasePid: pid_t?      // the app in front when the key was released
     private var inputMonitor: Any?
     private var targetPid: pid_t?
     private var lastActivity = Date.distantPast
@@ -130,7 +157,7 @@ final class Orchestrator: ObservableObject {
         handsFree = now.timeIntervalSince(tappedAt) < 0.45
         pressedAt = now
         startDictation()
-        if status != .recording, !startNext { handsFree = false }
+        if status != .recording, next == nil { handsFree = false }
     }
 
     private func keyUp(command: Bool) {
@@ -140,12 +167,25 @@ final class Orchestrator: ObservableObject {
     }
 
     private func startDictation() {
-        guard serversReady, status == .idle else {
-            // Speaking again matters more than polishing the last text.
-            if finishing != nil { startNext = true; finishing?.hurry() }
+        guard serversReady else {
+            overlay.showNote("Not ready yet: the speech engine is starting")
+            Task { await startServers() }
             return
         }
-        let front = NSWorkspace.shared.frontmostApplication
+        // An old error message must not swallow new words.
+        guard status == .idle || status == .error else {
+            guard status != .recording else { return }
+            // Speaking again matters more than polishing the last text. Listen right away;
+            // the words are worked on as soon as the last ones are in place.
+            do { try recorder.start() } catch { return }
+            next = Next(app: NSWorkspace.shared.frontmostApplication)
+            finishing?.hurry()
+            return
+        }
+        let front = next?.app ?? NSWorkspace.shared.frontmostApplication
+        let released = next?.released
+        next = nil
+        coachJob?.cancel()      // it would keep the cleanup waiting; it runs again later
         targetApp = front?.localizedName
         targetPid = front?.processIdentifier
         typedLive = ""
@@ -185,6 +225,14 @@ final class Orchestrator: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)   // keeps going while a menu is open
         liveTimer = timer
+        if let released { finishDictation(command: released.command, only: released.samples) }     // spoken and done meanwhile
+    }
+
+    /// The last text is in place: go on with words that were spoken meanwhile.
+    private func afterProcessing() {
+        stopWatchingInput()
+        finishing = nil
+        if next != nil { startDictation() }
     }
 
     /// One quick pass over the phrase being spoken.
@@ -204,10 +252,12 @@ final class Orchestrator: ObservableObject {
         return DictationSession(
             speed: DictationSession.Speed(rawValue: s.speed) ?? .balanced, budget: 1.5,
             transcribe: { samples, previous in
-                let r = try await whisper.transcribe(samples: samples, prompt: s.whisperPrompt(previous: previous))
+                let r = try await ServerManager.recovering {
+                    try await whisper.transcribe(samples: samples, prompt: s.whisperPrompt(previous: previous))
+                } revive: { [weak self] in await self?.reviveWhisper() == nil }
                 return (r.text, r.seconds)
             },
-            fix: s.dictated,
+            fix: s.dictated, skipShort: s.fastShortDictation,
             clean: s.cleanupEnabled ? { text in
                 let r = try await ollama.cleanup(
                     transcript: text, model: s.ollamaModel, appName: app, appStyle: style,
@@ -236,21 +286,33 @@ final class Orchestrator: ObservableObject {
     private var inTargetApp: Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPid }
 
     /// May the typed words be corrected? Only if nothing else happened at the cursor.
-    private var canRevise: Bool {
-        !liveBroken && inTargetApp && typedLive.count <= 1500 && TextInjector.isBeforeCursor(typedLive) != false
+    private var canRevise: Bool { canRevise(checkText: true) }
+    private func canRevise(checkText: Bool) -> Bool {
+        !liveBroken && inTargetApp && typedLive.count <= 1500 && (!checkText || TextInjector.isBeforeCursor(typedLive) != false)
     }
 
-    private func finishDictation(command: Bool) {
-        guard status == .recording else { startNext = false; return }
+    private func finishDictation(command: Bool, only: Int = .max) {
+        guard status == .recording else {
+            if let n = next, Date().timeIntervalSince(n.started) < 0.3 {
+                next = nil              // a tap, not speech
+                recorder.discard()
+            } else {
+                next?.released = (command, recorder.snapshot().count)
+            }
+            return
+        }
         let released = Date()
         liveTimer?.invalidate()
-        let samples = recorder.snapshot()
-        guard let (wav, _) = recorder.stop(), let live else {
+        let samples = Array(recorder.snapshot().prefix(only))
+        let wav = recorder.stop()?.url
+        // No file (full disk) is no reason to drop the words: they are in memory.
+        guard wav != nil || samples.count >= 4800, let live else {
             stopWatchingInput()
             status = .idle // too short — ignore silently
             return
         }
         self.live = nil
+        releasePid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         lastActivity = Date()
         status = .transcribing
         if command { live.onText = nil }        // an instruction: nothing more may be typed
@@ -263,9 +325,7 @@ final class Orchestrator: ObservableObject {
         live.stop(samples)
         Task {
             await process(live: live, wav: wav, command: command, released: released)
-            stopWatchingInput()
-            finishing = nil
-            if startNext { startNext = false; startDictation() }
+            afterProcessing()
         }
     }
 
@@ -283,37 +343,45 @@ final class Orchestrator: ObservableObject {
         let live = LiveDictation(session: makeSession(), transcribe: liveTranscribe())
         live.stop(samples)
         status = .transcribing
-        Task { await process(live: live, wav: wav, command: false, released: Date()) }
+        Task {
+            // The menu is in front, and some of the words may have been typed before the
+            // failure: the clipboard is the only safe place.
+            await process(live: live, wav: wav, command: false, released: Date(), retry: true)
+            afterProcessing()
+        }
     }
 
-    private func process(live: LiveDictation, wav: URL, command: Bool, released: Date) async {
+    private func process(live: LiveDictation, wav: URL?, command: Bool, released: Date, retry: Bool = false) async {
         do {
             if command {
                 let out = try await live.session.finish()
                 // Shift came late and some words were typed: take them back first.
-                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) }
-                try? FileManager.default.removeItem(at: wav)
+                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) { canRevise(checkText: false) } }
+                if let wav { try? FileManager.default.removeItem(at: wav) }
                 guard !out.raw.isEmpty else { status = .idle; return }
                 await runCommand(instruction: out.raw, sttSeconds: out.sttSeconds)
                 return
             }
             let out = try await live.session.finish()
             guard !out.raw.isEmpty else {
-                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) }
-                try? FileManager.default.removeItem(at: wav)
+                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) { canRevise(checkText: false) } }
+                if let wav { try? FileManager.default.removeItem(at: wav) }
                 status = .idle
                 return
             }
             var text = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
             var llmSeconds = out.llmSeconds
             // A list has to be formatted as a whole (possible only if the typed words can be replaced).
-            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", !startNext, typedLive.isEmpty || canRevise,
+            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", next == nil, typedLive.isEmpty || canRevise,
                DictationSession.looksLikeList(out.raw) {
                 status = .cleaning
-                if let r = try? await ollama.cleanup(
-                    transcript: out.raw, model: settings.ollamaModel, appName: targetApp,
-                    appStyle: settings.style(forApp: targetApp), styleGuide: settings.styleGuide,
-                    smartLists: true, preserveStructure: out.raw.contains("\n")),
+                // Not for ever: with a stuck model the app would ignore the key for minutes.
+                if let r = await live.session.bounded(settings.speed == "polished" ? 60 : 12, { [self] in
+                    try await ollama.cleanup(
+                        transcript: out.raw, model: settings.ollamaModel, appName: targetApp,
+                        appStyle: settings.style(forApp: targetApp), styleGuide: settings.styleGuide,
+                        smartLists: true, preserveStructure: out.raw.contains("\n"))
+                }),
                    QuickPolish.isPlausible(r.text, for: out.raw) {
                     text = settings.glossary.correct(r.text)
                     llmSeconds += r.seconds
@@ -321,16 +389,24 @@ final class Orchestrator: ObservableObject {
             }
 
             status = .injecting
-            let problem: String?
-            if typedLive.isEmpty {
-                problem = TextInjector.inject(text)
-            } else if canRevise {
+            var problem: String?, note: String?
+            let sameApp = !retry && NSWorkspace.shared.frontmostApplication?.processIdentifier == (typedLive.isEmpty ? releasePid : targetPid)
+            switch Delivery.plan(typed: typedLive, spoken: live.transcript.full, final: text, sameApp: sameApp, canRevise: sameApp && canRevise) {
+            case .paste(let t), .append(let t):
+                problem = TextInjector.inject(t)
+            case .revise:
                 // Turn the live words into the cleaned-up text.
-                problem = await TextInjector.apply(TextInjector.edit(from: typedLive, to: text))
-            } else {
-                // The cursor has moved: never delete anything, only add what is missing.
-                let rest = String(live.transcript.full.dropFirst(typedLive.count))
-                problem = rest.isEmpty ? nil : TextInjector.inject(rest)
+                switch await TextInjector.apply(TextInjector.edit(from: typedLive, to: text), allowed: { canRevise(checkText: false) }) {
+                case .done: break
+                case .failed(let why): problem = why
+                case .interrupted:
+                    TextInjector.leaveOnClipboard(text)
+                    note = "Correction stopped. The full text is copied: ⌘V"
+                }
+            case .hold(let t):
+                TextInjector.leaveOnClipboard(t)
+                note = retry ? "Your words are copied: ⌘V" : "You switched apps. The text is copied: ⌘V"
+            case .nothing: break
             }
             lastError = problem // history is still recorded below
             // Words typed live: the wait ends with the last word, not with the correction.
@@ -339,15 +415,19 @@ final class Orchestrator: ObservableObject {
 
             // Keep the audio so pronunciation can be analyzed later.
             let audioURL = Self.audioDir.appendingPathComponent("\(UUID().uuidString).wav")
-            try? FileManager.default.moveItem(at: wav, to: audioURL)
+            let kept = wav.map { (try? FileManager.default.moveItem(at: $0, to: audioURL)) != nil } ?? false
 
-            let id = try history?.insert(
-                raw: out.raw, cleaned: text == out.raw ? nil : text, appName: targetApp,
-                sttSeconds: out.sttSeconds, llmSeconds: llmSeconds, audioPath: audioURL.path,
-                waitSeconds: wait
-            )
+            var id: Int64?
+            do {
+                id = try history?.insert(
+                    raw: out.raw, cleaned: text == out.raw ? nil : text, appName: targetApp,
+                    sttSeconds: out.sttSeconds, llmSeconds: llmSeconds, audioPath: kept ? audioURL.path : nil,
+                    waitSeconds: wait
+                )
+            } catch { lastError = "The text is in place, but not in History: \(error.localizedDescription)" }
             refreshHistory()
             status = .idle
+            if let note { overlay.showNote(note) }
 
             // Coach only understands English — skip for e.g. Ukrainian dictation.
             if settings.coachEnabled, let id, Self.isMostlyEnglish(out.raw) {
@@ -356,8 +436,8 @@ final class Orchestrator: ObservableObject {
         } catch {
             // Never lose what was said: keep the audio and offer a retry.
             let kept = Self.audioDir.appendingPathComponent("failed-\(UUID().uuidString).wav")
-            failedAudio = (try? FileManager.default.moveItem(at: wav, to: kept)) != nil ? kept : nil
-            fail(error.localizedDescription + " — your recording is saved; choose Retry in the menu bar.")
+            failedAudio = wav.flatMap { (try? FileManager.default.moveItem(at: $0, to: kept)) != nil ? kept : nil }
+            fail(error.localizedDescription + (failedAudio == nil ? "" : " — your recording is saved; choose Retry in the menu bar."))
         }
     }
 
@@ -371,11 +451,8 @@ final class Orchestrator: ObservableObject {
                 instruction: instruction, selection: selection, model: settings.ollamaModel)
 
             status = .injecting
-            if let err = TextInjector.inject(result.text) {
-                lastError = err
-            } else {
-                lastError = nil
-            }
+            let sameApp = NSWorkspace.shared.frontmostApplication?.processIdentifier == releasePid
+            if sameApp { lastError = TextInjector.inject(result.text) } else { TextInjector.leaveOnClipboard(result.text) }
             _ = try history?.insert(
                 raw: "🗣 \(instruction)" + (selection.map { "\n[on selection: \($0.prefix(80))…]" } ?? ""),
                 cleaned: result.text, appName: targetApp,
@@ -383,7 +460,13 @@ final class Orchestrator: ObservableObject {
             )
             refreshHistory()
             status = .idle
+            if !sameApp { overlay.showNote("You switched apps. The result is copied: ⌘V") }
         } catch {
+            // The selection is untouched; keep the instruction, so it need not be spoken again.
+            TextInjector.returnClipboard()
+            _ = try? history?.insert(raw: "🗣 \(instruction)", cleaned: nil, appName: targetApp,
+                                     sttSeconds: sttSeconds, llmSeconds: 0, audioPath: nil)
+            refreshHistory()
             fail(error.localizedDescription)
         }
     }
@@ -414,27 +497,43 @@ final class Orchestrator: ObservableObject {
         }
     }
 
-    /// Background language-coach pass; never blocks dictation.
-    func runCoach(id: Int64, transcript: String) {
-        Task {
-            // The coach shares the GPU with dictation: let the user's next words go first.
-            while status != .idle { try? await Task.sleep(nanoseconds: 1_000_000_000) }
-            do {
-                let (feedback, json, _) = try await coach.analyze(
-                    transcript: transcript, model: settings.ollamaModel)
-                try history?.updateCoach(id: id, coachJSON: json)
-                learn?.recordVocab(from: feedback) // vocabulary grows automatically
-                refreshHistory()
+    private var coachQueue: [(id: Int64, transcript: String)] = []
+    private var coachRunning = false
+    private var coachJob: Task<(CoachService.Feedback, String, Double), Error>?
 
-                // Real-time nudge: flash the top correction, throttled to 45s.
-                if settings.nudgeEnabled, let nudge = NudgePicker.pick(feedback),
-                   lastNudgeAt.map({ Date().timeIntervalSince($0) > 45 }) ?? true {
-                    lastNudgeAt = Date()
-                    overlay.showNudge(nudge)
+    /// Background language-coach pass; never blocks dictation. One at a time, and it
+    /// gives way: it shares the GPU, so the next dictation cancels it and it runs again later.
+    func runCoach(id: Int64, transcript: String) {
+        coachQueue.append((id, transcript))
+        guard !coachRunning else { return }
+        coachRunning = true
+        Task {
+            defer { coachRunning = false }
+            while let item = coachQueue.first {
+                while status != .idle { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+                let job = Task { try await coach.analyze(transcript: item.transcript, model: settings.ollamaModel) }
+                // The subscription engine doesn't use the GPU, so it may finish.
+                coachJob = settings.learningEngine == "claude" ? nil : job
+                let result = await job.result
+                coachJob = nil
+                if job.isCancelled { continue }
+                coachQueue.removeFirst()
+                do {
+                    let (feedback, json, _) = try result.get()
+                    try history?.updateCoach(id: item.id, coachJSON: json)
+                    learn?.recordVocab(from: feedback) // vocabulary grows automatically
+                    refreshHistory()
+
+                    // Real-time nudge: flash the top correction, throttled to 45s.
+                    if settings.nudgeEnabled, let nudge = NudgePicker.pick(feedback),
+                       lastNudgeAt.map({ Date().timeIntervalSince($0) > 45 }) ?? true {
+                        lastNudgeAt = Date()
+                        overlay.showNudge(nudge)
+                    }
+                } catch {
+                    // Coach failures are non-fatal; surface quietly.
+                    lastError = "Coach: \(error.localizedDescription)"
                 }
-            } catch {
-                // Coach failures are non-fatal; surface quietly.
-                lastError = "Coach: \(error.localizedDescription)"
             }
         }
     }

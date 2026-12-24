@@ -30,6 +30,7 @@ final class DictationSession {
     private let transcribe: Transcribe
     private let fix: (String) -> String
     private let clean: Clean?
+    private let skipShort: Bool     // short, clean phrases go in as they are
     /// Called for every phrase, in order, with its raw transcription ("" = nothing was said).
     var onPhrase: ((String) -> Void)?
     /// Raw text of the latest phrase, the context for the next one.
@@ -47,8 +48,8 @@ final class DictationSession {
     private var closed = false      // set when the budget ran out: late results are ignored
 
     init(speed: Speed, budget: Double = 2.0, transcribe: @escaping Transcribe,
-         fix: @escaping (String) -> String, clean: Clean?) {
-        self.speed = speed; self.budget = budget
+         fix: @escaping (String) -> String, skipShort: Bool = true, clean: Clean?) {
+        self.speed = speed; self.budget = budget; self.skipShort = skipShort
         self.transcribe = transcribe; self.fix = fix; self.clean = clean
     }
 
@@ -80,7 +81,7 @@ final class DictationSession {
     /// The speaker paused and may be done: clean this phrase now, before the key is released.
     func anticipate(_ raw: String) {
         let input = QuickPolish.apply(raw)
-        guard speed != .instant, let clean, CleanupPolicy.shouldClean(raw), early?.input != input else { return }
+        guard speed != .instant, let clean, needsModel(raw), early?.input != input else { return }
         dropEarly()
         early = (input, Task { try await clean(input) })
     }
@@ -94,8 +95,20 @@ final class DictationSession {
     /// Something more important came up: `finish()` returns with what is ready.
     func hurry() { hurried = true }
 
+    private func needsModel(_ raw: String) -> Bool { !skipShort || CleanupPolicy.shouldClean(raw) }
+
+    /// One more job for the model, given up after `seconds` or when the user hurries.
+    func bounded<T: Sendable>(_ seconds: Double, _ work: @escaping @MainActor () async throws -> T) async -> T? {
+        var result: T?, done = false
+        let task = Task { @MainActor in result = try? await work(); done = true }
+        let end = Date().addingTimeInterval(seconds)
+        while !done, !hurried, Date() < end { try? await Task.sleep(nanoseconds: 15_000_000) }
+        if !done { task.cancel() }
+        return done ? result : nil
+    }
+
     private func scheduleClean(_ i: Int) {
-        guard speed != .instant, let clean, CleanupPolicy.shouldClean(pieces[i].raw) else { return }
+        guard speed != .instant, let clean, needsModel(pieces[i].raw) else { return }
         let ready = early?.input == pieces[i].clean ? early?.task : nil
         if ready == nil { dropEarly() } else { early = nil }
         let before = cleanChain

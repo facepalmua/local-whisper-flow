@@ -4,7 +4,9 @@ import Foundation
 /// capitals. It is both the "Instant" mode and the safety net when the local
 /// model is too slow or returns something unusable.
 enum QuickPolish {
-    private static let keepDoubled: Set<String> = ["that", "had", "very", "really", "so", "no", "bye", "is"]
+    private static let keepDoubled: Set<String> = ["that", "had", "very", "really", "so", "no", "bye", "is",
+                                                    // a code or phone number, not a stutter
+                                                    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 
     static func apply(_ text: String, sentence: Bool = true) -> String {
         var t = text

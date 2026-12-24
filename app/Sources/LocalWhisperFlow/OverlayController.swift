@@ -72,6 +72,18 @@ final class OverlayController {
         }
     }
 
+    /// Something the user has to know now, such as "the text is on the clipboard".
+    func showNote(_ text: String) {
+        guard model.symbol != "mic.fill" || !model.visible else { return }
+        hideTask?.cancel()
+        show(text: text, symbol: "info.circle.fill", tint: .orange)
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
     private func show(text: String, symbol: String, tint: Color) {
         model.text = text
         model.symbol = symbol

@@ -5,9 +5,7 @@ import ApplicationServices
 /// pasteboard swap + synthesized Cmd+V via CGEvent, then clipboard restore.
 /// Requires the Accessibility permission (System Settings → Privacy & Security).
 enum TextInjector {
-    /// Clipboard waiting to be put back; a second paste within 0.8 s must reuse
-    /// it instead of saving our own dictated text as "the user's clipboard".
-    private static var pendingRestore: (items: [[NSPasteboard.PasteboardType: Data]], work: DispatchWorkItem)?
+    private static let clipboard = ClipboardLoan(.general)
 
     static var hasAccessibilityPermission: Bool {
         AXIsProcessTrusted()
@@ -24,6 +22,7 @@ enum TextInjector {
     static func copySelection() -> String? {
         guard hasAccessibilityPermission else { return nil }
         let pb = NSPasteboard.general
+        clipboard.borrow()      // Cmd+C overwrites it: remember what the user had there
         let before = pb.changeCount
         guard let src = CGEventSource(stateID: .combinedSessionState),
               let cDown = CGEvent(keyboardEventSource: src, virtualKey: 8, keyDown: true),
@@ -40,8 +39,15 @@ enum TextInjector {
             usleep(50_000)
         }
         guard pb.changeCount != before else { return nil }
+        clipboard.markOurs()
         return pb.string(forType: .string)
     }
+
+    /// A command failed after `copySelection`: give the user's clipboard back.
+    static func returnClipboard() { clipboard.giveBack() }
+
+    /// The text has no safe place to go: leave it for the user to paste.
+    static func leaveOnClipboard(_ text: String) { clipboard.keep(text) }
 
     /// Marks our own key events, so they aren't mistaken for the user typing.
     static let eventMark: Int64 = 0x4C5746
@@ -78,24 +84,42 @@ enum TextInjector {
         return plain(String(decoding: units.prefix(cursor), as: UTF16.self)).hasSuffix(plain(typed))
     }
 
+    enum Applied: Equatable { case done, interrupted, failed(String) }
+
     /// Backspaces over what changed and types the new ending. Off the main thread:
-    /// a long correction takes a moment and must not freeze the app.
-    static func apply(_ e: (delete: Int, insert: String)) async -> String? {
-        guard hasAccessibilityPermission else { return permissionMessage }
-        await Task.detached {
-            guard let src = CGEventSource(stateID: .privateState) else { return }
-            src.userData = eventMark
-            for _ in 0..<e.delete {
-                for down in [true, false] {
-                    let key = CGEvent(keyboardEventSource: src, virtualKey: 51, keyDown: down)
-                    key?.flags = []
-                    key?.post(tap: .cghidEventTap)
-                }
-                usleep(1500)
+    /// a long correction takes a moment and must not freeze the app. `allowed` is asked
+    /// all the way through, because the user may click or switch apps meanwhile and
+    /// the remaining backspaces would then delete something else.
+    @MainActor
+    static func apply(_ e: (delete: Int, insert: String), allowed: @MainActor () -> Bool) async -> Applied {
+        guard hasAccessibilityPermission else { return .failed(permissionMessage) }
+        guard let src = CGEventSource(stateID: .privateState) else { return .failed("Failed to create CGEvent") }
+        src.userData = eventMark
+        let erased = await erase(e.delete, allowed: allowed) {
+            for down in [true, false] {
+                let key = CGEvent(keyboardEventSource: src, virtualKey: 51, keyDown: down)
+                key?.flags = []
+                key?.post(tap: .cghidEventTap)
             }
-        }.value
-        guard !e.insert.isEmpty else { return nil }
-        return e.insert.count > 60 ? inject(e.insert) : type(e.insert)
+            usleep(1500)
+        }
+        guard erased else { return .interrupted }
+        guard !e.insert.isEmpty else { return .done }
+        let problem = e.insert.count > 60 ? inject(e.insert) : type(e.insert)
+        return problem.map(Applied.failed) ?? .done
+    }
+
+    /// Presses backspace `count` times in short bursts; false when it had to stop.
+    @MainActor
+    static func erase(_ count: Int, burst: Int = 8, allowed: @MainActor () -> Bool, press: @escaping () -> Void) async -> Bool {
+        var left = count
+        while left > 0 {
+            guard allowed() else { return false }
+            let now = min(burst, left)
+            await Task.detached { for _ in 0..<now { press() } }.value
+            left -= now
+        }
+        return allowed()
     }
 
     /// Types text straight into the focused field without touching the clipboard.
@@ -146,17 +170,8 @@ enum TextInjector {
             !CharacterSet.controlCharacters.contains($0) || $0 == "\n" || $0 == "\t"
         })
 
-        let pb = NSPasteboard.general
-        // Save every flavor, so a copied image or file survives a dictation too.
-        let saved = pendingRestore?.items ?? (pb.pasteboardItems ?? []).map { item in
-            Dictionary(uniqueKeysWithValues: item.types.compactMap { t in item.data(forType: t).map { (t, $0) } })
-        }
-        pendingRestore?.work.cancel()
-        pendingRestore = nil
-
-        pb.clearContents()
-        pb.setString(safe, forType: .string)
-        let ours = pb.changeCount
+        clipboard.borrow()
+        clipboard.put(safe)
 
         guard let src = CGEventSource(stateID: .combinedSessionState),
               let vDown = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true),
@@ -171,19 +186,83 @@ enum TextInjector {
         // Restore the user's clipboard after the target app has processed
         // the paste. Paste readers don't bump changeCount, so a short delay
         // is the practical heuristic (same tradeoff as the reference apps).
-        guard !saved.isEmpty else { return nil }
-        let work = DispatchWorkItem {
-            pendingRestore = nil
-            guard pb.changeCount == ours else { return } // the user copied something new: keep it
-            pb.clearContents()
-            pb.writeObjects(saved.map { flavors in
-                let item = NSPasteboardItem()
-                for (type, data) in flavors { item.setData(data, forType: type) }
-                return item
-            })
-        }
-        pendingRestore = (saved, work)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        clipboard.giveBack(after: 0.8)
         return nil
+    }
+}
+
+/// The user's clipboard while the app needs it for a paste or a copy. It keeps every
+/// flavor, so a copied image or file survives, and never overwrites a newer copy.
+final class ClipboardLoan {
+    private let pb: NSPasteboard
+    private var saved: [[NSPasteboard.PasteboardType: Data]]?
+    private var ours = 0            // changeCount of what we put there
+    private var pending: DispatchWorkItem?
+
+    init(_ pb: NSPasteboard) { self.pb = pb }
+
+    /// Remember the user's content, unless it is already remembered and ours is still there.
+    func borrow() {
+        pending?.cancel()
+        pending = nil
+        if saved != nil, pb.changeCount == ours { return }
+        saved = (pb.pasteboardItems ?? []).map { item in
+            Dictionary(uniqueKeysWithValues: item.types.compactMap { t in item.data(forType: t).map { (t, $0) } })
+        }
+        markOurs()
+    }
+
+    func markOurs() { ours = pb.changeCount }
+
+    func put(_ text: String) {
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        markOurs()
+    }
+
+    /// Our text stays: the user is told to paste it.
+    func keep(_ text: String) {
+        pending?.cancel()
+        pending = nil
+        saved = nil
+        put(text)
+    }
+
+    func giveBack(after seconds: Double) {
+        let work = DispatchWorkItem { [weak self] in self?.giveBack() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    func giveBack() {
+        pending?.cancel()
+        pending = nil
+        defer { saved = nil }
+        // The user copied something new, or had nothing: leave it.
+        guard let saved, !saved.isEmpty, pb.changeCount == ours else { return }
+        pb.clearContents()
+        pb.writeObjects(saved.map { flavors in
+            let item = NSPasteboardItem()
+            for (type, data) in flavors { item.setData(data, forType: type) }
+            return item
+        })
+    }
+}
+
+/// Where finished text goes. Pure, because a wrong answer types into the wrong window.
+enum Delivery: Equatable {
+    case paste(String)      // nothing typed yet
+    case revise             // replace the live words with the final text
+    case append(String)     // the cursor moved inside the same app: only add what is missing
+    case hold(String)       // another app is in front: offer it on the clipboard
+    case nothing
+
+    /// - typed: words already at the cursor; spoken: all live words; final: the cleaned text.
+    static func plan(typed: String, spoken: String, final: String, sameApp: Bool, canRevise: Bool) -> Delivery {
+        if typed.isEmpty { return sameApp ? .paste(final) : .hold(final) }
+        if sameApp, canRevise { return .revise }
+        let rest = String(spoken.dropFirst(typed.count))
+        if rest.isEmpty { return .nothing }
+        return sameApp ? .append(rest) : .hold(rest)
     }
 }

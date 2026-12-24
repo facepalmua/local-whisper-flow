@@ -85,7 +85,8 @@ final class LiveDictation {
 
     /// Call several times a second with everything recorded so far.
     func tick(_ samples: [Int16]) {
-        for r in segmenter.advance(samples) { add(Array(samples[r])) }
+        let closed = segmenter.advance(samples)
+        for r in closed { add(Array(samples[r]), known: closed.count == 1 ? heardAll(from: r.lowerBound, voiceEnd: segmenter.closedVoiceEnd) : nil) }
         let start = segmenter.segmentStart, end = samples.count, voice = segmenter.lastVoiced
         guard !busy, closing == 0, segmenter.voicedSeconds >= 0.35, end - start >= Self.rate * 8 / 10 else { return }
         let settled = end - voice >= Self.rate * 3 / 10
@@ -116,9 +117,16 @@ final class LiveDictation {
         stopped = true
         let start = segmenter.segmentStart
         guard segmenter.voicedSeconds >= 0.12, start < samples.count else { return }
-        // A pass that already heard the last word is the final transcription.
-        let known = pass.flatMap { $0.start == start && $0.end >= segmenter.lastVoiced ? $0.task : nil }
-        add(Array(samples[start...]), voicedSeconds: segmenter.voicedSeconds, known: known)
+        add(Array(samples[start...]), voicedSeconds: segmenter.voicedSeconds, known: heardAll(from: start, voiceEnd: segmenter.lastVoiced))
+    }
+
+    /// A pass that already heard the last word is the final transcription. Any other pass
+    /// still running is in the way: the server does one at a time.
+    private func heardAll(from start: Int, voiceEnd: Int) -> Task<String, Error>? {
+        guard let pass else { return nil }
+        if pass.start == start, pass.end >= voiceEnd { return pass.task }
+        if busy { pass.task.cancel() }
+        return nil
     }
 
     private func add(_ samples: [Int16], voicedSeconds: Double = .infinity, known: Task<String, Error>? = nil) {

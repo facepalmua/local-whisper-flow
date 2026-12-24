@@ -25,7 +25,7 @@ struct OllamaClient {
     /// Core chat call. `jsonMode` forces valid-JSON output (used by the coach).
     func chat(system: String, user: String, model: String,
               jsonMode: Bool = false, timeout: TimeInterval = 300,
-              maxTokens: Int = 2048) async throws -> Result {
+              maxTokens: Int = 2048, whole: Bool = false) async throws -> Result {
         var payload: [String: Any] = [
             "model": model,
             "stream": false,
@@ -53,12 +53,19 @@ struct OllamaClient {
         guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
             throw LWFError("ollama HTTP \((resp as? HTTPURLResponse)?.statusCode ?? -1): \(String(data: data, encoding: .utf8)?.prefix(300) ?? "")")
         }
+        return Result(text: try Self.answer(in: data, whole: whole), seconds: dt)
+    }
+
+    /// The model's text. With `whole`, an answer that hit the length limit is an error:
+    /// it would silently replace the user's words with the first part of them.
+    static func answer(in data: Data, whole: Bool) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = json["message"] as? [String: Any],
               let content = message["content"] as? String else {
             throw LWFError("ollama returned unexpected JSON")
         }
-        return Result(text: content.trimmingCharacters(in: .whitespacesAndNewlines), seconds: dt)
+        if whole, json["done_reason"] as? String == "length" { throw LWFError("The text is too long for the cleanup model") }
+        return content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Load the model into memory ahead of the first dictation so it isn't a
@@ -106,7 +113,7 @@ struct OllamaClient {
             user: "<transcript>\n\(transcript)\n</transcript>",
             model: model,
             // Cleanup never needs much more than the input; a runaway answer stops early.
-            maxTokens: max(80, transcript.count / 2 + 60)
+            maxTokens: max(80, transcript.count / 2 + 60), whole: true
         )
     }
 
@@ -121,7 +128,7 @@ struct OllamaClient {
                 Return ONLY the resulting text — no comments, no quotes, no explanations.
                 """,
                 user: "Instruction: \(instruction)\n\n<text>\n\(selection)\n</text>",
-                model: model
+                model: model, whole: true
             )
         }
         return try await chat(
@@ -131,7 +138,7 @@ struct OllamaClient {
             Return ONLY the text to insert — no comments, no quotes, no explanations.
             """,
             user: "Instruction: \(instruction)",
-            model: model
+            model: model, whole: true
         )
     }
 
