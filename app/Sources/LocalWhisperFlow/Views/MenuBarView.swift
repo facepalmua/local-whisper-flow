@@ -3,19 +3,14 @@ import SwiftUI
 struct MenuBarView: View {
     @EnvironmentObject var orch: Orchestrator
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var course = CourseModel.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             // Status header
             HStack(spacing: 11) {
-                ZStack {
-                    Circle()
-                        .fill(orch.status == .recording ? Theme.recording.gradient : Theme.accent.gradient)
-                        .frame(width: 34, height: 34)
-                    Image(systemName: iconName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                Mascot(mood: orch.status == .recording ? .listening : orch.status == .error ? .oops : .calm, size: 40,
+                       color: orch.status == .error ? Theme.recording : Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Whisper Flow").font(.system(size: 14, weight: .semibold))
                     Text(orch.status.rawValue)
@@ -38,18 +33,31 @@ struct MenuBarView: View {
             if let err = orch.lastError {
                 Text(err)
                     .font(.caption)
-                    .foregroundStyle(.orange)
-                    .lineLimit(3)
+                    .foregroundStyle(Theme.bad)
+                    .lineLimit(4)
+                if orch.failedAudio != nil {
+                    Button("Retry last recording") { orch.retryFailed() }
+                }
             }
 
             // Hint
             HStack(spacing: 6) {
                 Image(systemName: "keyboard")
-                Text("Hold Right ⌥ or ⌃ and speak").font(.caption)
+                Text("Hold Right ⌥ or ⌃ to speak, double-tap for hands-free").font(.caption)
             }
             .foregroundStyle(.secondary)
 
             Divider()
+
+            HStack(spacing: 12) {
+                GoalRing(value: course.today, goal: Settings.shared.dailyGoal, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(course.today)/\(Settings.shared.dailyGoal) XP today").font(Theme.round(13))
+                    Text(course.streak == 1 ? "1-day streak" : "\(course.streak)-day streak").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .onAppear { course.refresh() }
 
             Button {
                 openWindow(id: "dashboard")
@@ -58,9 +66,7 @@ struct MenuBarView: View {
                 Label("Open Dashboard", systemImage: "square.grid.2x2")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accent)
-            .controlSize(.large)
+            .buttonStyle(ChunkyButton(wide: true))
             .keyboardShortcut("d")
 
             Button {
@@ -76,14 +82,5 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 300)
-    }
-
-    var iconName: String {
-        switch orch.status {
-        case .recording: "mic.fill"
-        case .transcribing, .cleaning, .commanding, .injecting: "waveform"
-        case .error: "exclamationmark.triangle.fill"
-        default: "mic"
-        }
     }
 }

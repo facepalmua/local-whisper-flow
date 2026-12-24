@@ -52,8 +52,7 @@ struct ListsView: View {
                                 }
                                 .padding(12)
                                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.05)))
-                                .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line))
                             }
                             .buttonStyle(.plain)
                         }
@@ -133,7 +132,7 @@ struct ListDetailSheet: View {
                     Label(voiceState.isEmpty ? "Add by voice" : voiceState,
                           systemImage: "mic.fill")
                 }
-                .buttonStyle(LWFPrimaryButton())
+                .buttonStyle(ChunkyButton())
                 .disabled(!voiceState.isEmpty)
             }
         }

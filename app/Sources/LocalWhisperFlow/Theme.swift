@@ -1,21 +1,53 @@
+import AppKit
 import SwiftUI
 
 /// App-wide design tokens. Light, airy aesthetic (matching the reference apps):
 /// a soft gray canvas, white elevated cards, one confident blue accent, and a
 /// slightly larger SF Pro base size.
 enum Theme {
-    /// Confident royal-blue accent (like the reference fitness/skincare apps).
-    static let accent = Color(red: 0.27, green: 0.40, blue: 0.92)      // ~#4566EB
-    static let accentDeep = Color(red: 0.18, green: 0.28, blue: 0.72)  // gradient end
-    static let recording = Color(red: 0.94, green: 0.27, blue: 0.27)   // ~#EF4444
+    /// One value for light mode, one for dark.
+    static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+        func ns(_ v: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        }
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? ns(dark) : ns(light) })
+    }
 
-    /// Soft gray page canvas that white cards float on.
-    static let canvas = Color(red: 0.949, green: 0.949, blue: 0.969)   // ~#F2F2F7
-    /// Card / surface fill.
-    static let card = Color.white
-    /// Primary and secondary text.
-    static let text = Color(red: 0.10, green: 0.11, blue: 0.15)        // near-black slate
-    static let textMuted = Color(red: 0.45, green: 0.47, blue: 0.52)
+    static let accent = dynamic(0x4566EB, 0x6F8BFF)
+    static let accentDeep = dynamic(0x2E47B8, 0x3F57C4)
+    static let recording = dynamic(0xEF4444, 0xFF6B6B)
+
+    static let canvas = dynamic(0xF4F5FA, 0x14161F)
+    static let card = dynamic(0xFFFFFF, 0x1F2230)
+    static let inset = dynamic(0xF0F2F8, 0x2A2E3F)
+    static let line = dynamic(0xE1E4EE, 0x363B4F)
+    static let text = dynamic(0x1A1C26, 0xF1F3FA)
+    static let textMuted = dynamic(0x61667A, 0xA7ADC2)
+
+    // Feedback: always shown with an icon and words, never colour alone.
+    static let good = dynamic(0x1E8E4E, 0x5BD98C)
+    static let goodFill = dynamic(0xDDF6E6, 0x17392A)
+    static let bad = dynamic(0xC9302C, 0xFF8A85)
+    static let badFill = dynamic(0xFDE5E3, 0x44211F)
+    static let sun = dynamic(0xB86E00, 0xFFC24B)       // XP and streak
+
+    /// Unit colours: (face, edge). White text on every face passes 4.5:1.
+    static func unit(_ name: String) -> (face: Color, edge: Color) {
+        let c: (UInt32, UInt32) = switch name {
+        case "green": (0x1F8449, 0x145C32)
+        case "coral": (0xC8453B, 0x8F2C24)
+        case "violet": (0x7A4FD0, 0x553596)
+        case "teal": (0x0F7C86, 0x09565D)
+        case "amber": (0xA85F00, 0x764200)
+        case "pink": (0xBE3F7D, 0x872A57)
+        default: (0x4566EB, 0x2E47B8)
+        }
+        return (dynamic(c.0, c.0), dynamic(c.1, c.1))
+    }
+
+    static func round(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+        .system(size: size * Settings.shared.uiScale, weight: weight, design: .rounded)
+    }
 
     /// Body size, a touch larger than the macOS default (13) per the brief.
     static var baseSize: CGFloat { 15 * Settings.shared.uiScale }
@@ -41,15 +73,14 @@ struct LWFCardStyle: GroupBoxStyle {
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.04))
+                .strokeBorder(Theme.line)
         )
-        .shadow(color: .black.opacity(0.06), radius: 14, y: 5)
     }
 }
 
 /// A soft inner surface for inline blocks (raw/cleaned text, coach panels).
 struct LWFSurface: ViewModifier {
-    var tint: Color = Color(red: 0.96, green: 0.96, blue: 0.98)
+    var tint: Color = Theme.inset
     var radius: CGFloat = 12
     func body(content: Content) -> some View {
         content
@@ -60,7 +91,7 @@ struct LWFSurface: ViewModifier {
 }
 
 extension View {
-    func lwfSurface(tint: Color = Color(red: 0.96, green: 0.96, blue: 0.98), radius: CGFloat = 12) -> some View {
+    func lwfSurface(tint: Color = Theme.inset, radius: CGFloat = 12) -> some View {
         modifier(LWFSurface(tint: tint, radius: radius))
     }
     /// Soft gray page background behind scrolling content.
@@ -69,22 +100,44 @@ extension View {
     }
 }
 
-/// Filled accent capsule — the single primary CTA per screen.
-struct LWFPrimaryButton: ButtonStyle {
+/// Chunky "pressable" button: a solid face on a darker edge that sinks on click.
+struct ChunkyButton: ButtonStyle {
+    var face: Color = Theme.unit("blue").face
+    var edge: Color = Theme.unit("blue").edge
+    var wide = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func makeBody(configuration: Configuration) -> some View {
+        let down = configuration.isPressed && !still
+        configuration.label
+            .font(Theme.round(15))
+            .foregroundStyle(enabled ? .white : Theme.textMuted)
+            .padding(.horizontal, 22).padding(.vertical, 12)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(enabled ? face : Theme.inset))
+            .offset(y: down ? 4 : 0)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(enabled ? edge : Theme.line).offset(y: 4))
+            .padding(.bottom, 4)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Outlined tile for answers and word chips.
+struct TileButton: ButtonStyle {
+    var selected = false
+    var tint: Color = Theme.accent
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(
-                Capsule().fill(
-                    LinearGradient(colors: [Theme.accent, Theme.accentDeep],
-                                   startPoint: .top, endPoint: .bottom))
-            )
-            .shadow(color: Theme.accent.opacity(0.35), radius: 8, y: 3)
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .font(Theme.round(16, .semibold))
+            .foregroundStyle(selected ? tint : Theme.text)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(selected ? tint.opacity(0.13) : .clear))
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? tint : Theme.line, lineWidth: 2))
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(selected ? tint : Theme.line).offset(y: 3))
+            .padding(.bottom, 3)
+            .contentShape(Rectangle())
     }
 }
 
@@ -95,7 +148,7 @@ struct LWFSecondaryButton: ButtonStyle {
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 16).padding(.vertical, 9)
-            .background(Capsule().fill(Color.black.opacity(0.055)))
+            .background(Capsule().fill(Theme.inset))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

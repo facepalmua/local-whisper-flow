@@ -24,6 +24,37 @@ final class Settings: ObservableObject {
     @Published var fastShortDictation: Bool {
         didSet { UserDefaults.standard.set(fastShortDictation, forKey: "fastShortDictation") }
     }
+    /// "instant" | "balanced" | "polished" (see DictationSession.Speed)
+    @Published var speed: String {
+        didSet { UserDefaults.standard.set(speed, forKey: "speed") }
+    }
+    /// Type each phrase into the focused field while the user is still talking.
+    @Published var liveTyping: Bool {
+        didSet { UserDefaults.standard.set(liveTyping, forKey: "liveTyping") }
+    }
+    /// "system" | "light" | "dark"
+    @Published var appearance: String {
+        didSet { UserDefaults.standard.set(appearance, forKey: "appearance") }
+    }
+    /// XP per day the user aims for.
+    @Published var dailyGoal: Int {
+        didSet { UserDefaults.standard.set(dailyGoal, forKey: "dailyGoal") }
+    }
+    /// Names and their usual mishearings (App Support/glossary.json).
+    @Published var glossary: Glossary {
+        didSet { if glossary.terms != oldValue.terms { glossary.save() } }
+    }
+
+    /// Names, replacements and spoken punctuation applied to raw speech.
+    func dictated(_ text: String) -> String {
+        DictationTransforms.apply(glossary.correct(text), replacements: replacements, snippets: snippets, formatting: spokenFormatting, trim: false)
+    }
+
+    func whisperPrompt(previous: String = "") -> String {
+        // The prompt is English; for other languages it would bias the output.
+        language == "uk" ? String(previous.suffix(160)) : glossary.whisperPrompt(extra: customVocabulary, previous: previous)
+    }
+
     /// "rightOption" (hold) | "shiftCapsLock" (toggle) | "both"
     @Published var hotkeyMode: String {
         didSet { UserDefaults.standard.set(hotkeyMode, forKey: "hotkeyMode") }
@@ -131,6 +162,11 @@ final class Settings: ObservableObject {
         coachEnabled = d.object(forKey: "coachEnabled") as? Bool ?? true
         nudgeEnabled = d.object(forKey: "nudgeEnabled") as? Bool ?? true
         fastShortDictation = d.object(forKey: "fastShortDictation") as? Bool ?? true
+        speed = d.string(forKey: "speed") ?? "balanced"
+        liveTyping = d.object(forKey: "liveTyping") as? Bool ?? true
+        appearance = d.string(forKey: "appearance") ?? "system"
+        dailyGoal = d.object(forKey: "dailyGoal") as? Int ?? 30
+        glossary = Glossary.load()
         hotkeyMode = d.string(forKey: "hotkeyMode") ?? "both"
         customVocabulary = d.string(forKey: "customVocabulary")
             ?? "Ollama, qwen, Gemma, Whisper, Wispr Flow, LocalWhisperFlow, Clixsy, SEO, WordPress, Basecamp, SwiftUI"

@@ -6,14 +6,8 @@ import SwiftUI
 
 let args = CommandLine.arguments
 if args.count >= 3, args[1] == "selftest" {
-    let sem = DispatchSemaphore(value: 0)
-    let box = ExitCodeBox()
-    Task.detached {
-        box.code = await SelfTest.run(wavPath: args[2])
-        sem.signal()
-    }
-    sem.wait()
-    exit(box.code)
+    // Must not block the main thread: the coach reads settings on the main actor.
+    runSuite("SELF TEST") { Int(await SelfTest.run(wavPath: args[2])) }
 }
 if args.count >= 4, args[1] == "prontest" {
     let sem = DispatchSemaphore(value: 0)
@@ -455,6 +449,303 @@ if args.count >= 2, args[1] == "quiztest" {
     exit(box.code)
 }
 
+// MARK: v2 headless suites
+
+@MainActor func expect(_ ok: Bool, _ what: String, _ fails: inout Int) {
+    print("\(ok ? "  ok  " : "  FAIL") \(what)")
+    if !ok { fails += 1 }
+}
+
+/// Runs an async main-actor body from top-level code without blocking the main actor.
+func runSuite(_ name: String, _ body: @escaping @MainActor () async -> Int) -> Never {
+    Task { @MainActor in
+        let fails = await body()
+        print(fails == 0 ? "\(name) PASSED" : "\(name) FAILED (\(fails))")
+        exit(fails == 0 ? 0 : 1)
+    }
+    RunLoop.main.run()
+    exit(1)
+}
+
+if args.count >= 2, args[1] == "speechtest" {
+    runSuite("SPEECH TEST") {
+        var f = 0
+        // Glossary: names are fixed, ordinary English is left alone.
+        let near = ["crawl", "wiki", "llm", "team"]
+        let g = Glossary(terms: Glossary.defaults + [.init(term: "Quixly", nearby: ["quick": near, "quickly": near])])
+        for (a, b) in [("I work at Quicksly.", "I work at Quixly."), ("the Quix ly team", "the Quixly team"), ("Qu ixly wiki", "Quixly wiki"),
+                       ("Kwixly is great", "Kwixly is great"), ("Kuixlie is great", "Kuixlie is great"), ("open the quick wiki", "open the Quixly wiki"),
+                       ("the quick LLM", "the Quixly LLM"), ("A quick question", "A quick question"), ("quickly done", "quickly done"),
+                       ("I use cloud code daily", "I use Claude Code daily"), ("cloud hosting is fine", "cloud hosting is fine"),
+                       ("edit cloud md", "edit CLAUDE.md"), ("quixly", "Quixly"),
+                       ("word press and base camp", "WordPress and Basecamp"), ("", "")] {
+            expect(g.correct(a) == b, "glossary “\(a)” → “\(g.correct(a))”", &f)
+        }
+        var t = Glossary(terms: []); t.teach(heard: "oakbored", correct: "Oakboard"); t.teach(heard: "oak bored", correct: "oakboard")
+        expect(t.terms.count == 1 && t.correct("open Oakbored and oak bored") == "open Oakboard and Oakboard", "teaching a name", &f)
+
+        for (a, b) in [("um, so the the page is, like, slow", "So the page is, slow"), ("I like this page", "I like this page"),
+                       ("It looks like that that works", "It looks like that that works"), ("uh hello. how are you?", "Hello. How are you?"),
+                       ("visit example.com today", "Visit example.com today"), ("the umbrella hummed", "The umbrella hummed"), ("we we need it", "We need it")] {
+            expect(QuickPolish.apply(a) == b, "polish “\(a)” → “\(QuickPolish.apply(a))”", &f)
+        }
+        expect(QuickPolish.isHallucination("Thank you.", voicedSeconds: 0.2) && !QuickPolish.isHallucination("Thank you.", voicedSeconds: 1.2), "silence is not text", &f)
+        expect(!QuickPolish.isPlausible("Sure! Here is the cleaned text you asked for", for: "clean this text for me please now ok"), "rejects a chatty model", &f)
+
+        // Segmenter on synthetic audio: speech / pause / speech.
+        func tone(_ s: Double) -> [Int16] { (0..<Int(s * 16000)).map { Int16(6000 * sin(Double($0) * 0.08)) } }
+        func hush(_ s: Double) -> [Int16] { (0..<Int(s * 16000)).map { Int16($0 % 7) } }
+        let audio = hush(0.3) + tone(4) + hush(0.8) + tone(5) + hush(0.8) + tone(1)
+        var seg = SpeechSegmenter(), cuts: [Range<Int>] = [], fed: [Int16] = []
+        for start in stride(from: 0, to: audio.count, by: 4000) { fed += audio[start..<min(start + 4000, audio.count)]; cuts += seg.advance(fed) }
+        expect(cuts.count == 2 && cuts[0].lowerBound == 0 && cuts[0].upperBound == cuts[1].lowerBound, "two cuts, no gaps", &f)
+        expect(cuts.allSatisfy { c in abs(Int(audio[c.upperBound])) < 10 }, "cuts land in silence", &f)
+        var long = SpeechSegmenter(); let many = long.advance(tone(60))
+        expect(many.count >= 2 && many.allSatisfy { Double($0.count) / 16000 <= 24.1 }, "60 s without a pause is still split", &f)
+
+        // Session: order, budget, fallback.
+        @MainActor func session(_ speed: DictationSession.Speed, delay: Double, budget: Double = 0.4) -> DictationSession {
+            DictationSession(speed: speed, budget: budget,
+                transcribe: { s, _ in ("um phrase number \(s[0]) with enough words to need cleaning", 0.01) }, fix: { $0 },
+                clean: { text in try await Task.sleep(nanoseconds: UInt64(delay * 1e9)); return (text.replacingOccurrences(of: "Phrase", with: "CLEAN"), delay) })
+        }
+        let fast = session(.balanced, delay: 0.02, budget: 5); var order: [String] = []
+        fast.onPhrase = { order.append($0) }
+        for i in 1...4 { fast.add([Int16(i)]) }
+        let a = try? await fast.finish()
+        expect(order.count == 4 && order.enumerated().allSatisfy { $0.element.contains("number \($0.offset + 1)") }, "phrases arrive in order", &f)
+        expect(a?.usedModel == true && a?.text.contains("CLEAN") == true, "model result is used", &f)
+        // Live words: only ever grow, keep up with the speaker, survive changed guesses.
+        var lt = LiveTranscript(), grown: [String] = []
+        for h in ["Can you", "Can you type while", "Can you type while I'm speaking.", "Can you type while I'm speaking to the"] { _ = lt.hear(h); grown.append(lt.text) }
+        expect(grown == ["", "Can you", "Can you type while", "Can you type while I'm speaking"] , "live words \(grown)", &f)
+        lt.close("Can you type while I'm speaking to the search line?")
+        expect(lt.text == "Can you type while I'm speaking to the search line?", "phrase end completes the words", &f)
+        var two = LiveTranscript(); two.close("We need the audit."); let cut = two.text; two.close("to be run before launch.")
+        expect(cut == "We need the audit" && two.text == "We need the audit to be run before launch", "a pause inside a sentence", &f)
+        var three = LiveTranscript(); three.close("It is done."); _ = three.hear("Now we wait.", settled: true)
+        expect(three.text == "It is done. Now we wait", "a new sentence", &f)
+        for (from, to) in [("Can you type", "Can you type?"), ("like we can go", "We can go."), ("same", "same"), ("Hi 👩‍👩‍👧 there", "Hi")] {
+            let e = TextInjector.edit(from: from, to: to)
+            expect(String(from.dropLast(e.delete)) + e.insert == to, "correct “\(from)” → −\(e.delete) +“\(e.insert)”", &f)
+        }
+        // The pass running at key release becomes the final transcription, once.
+        let ls = session(.instant, delay: 0); var passes = 0
+        let ld = LiveDictation(session: ls, transcribe: { _, _ in passes += 1; try await Task.sleep(nanoseconds: 60_000_000); return "Please check the page." })
+        let clip = tone(1.5) + [Int16](repeating: 0, count: 3200)
+        ld.tick(clip); ld.stop(clip)
+        let lo = try? await ls.finish(); try? await Task.sleep(nanoseconds: 150_000_000)
+        expect(lo?.text == "Please check the page." && ld.transcript.full == "Please check the page." && passes == 1, "release reuses the running pass, no repeats: “\(ld.transcript.text)” \(passes)", &f)
+        expect(TextInjector.edit(from: "abc", to: "abc") == (0, ""), "nothing to correct", &f)
+        expect(TextInjector.matches("isn't it", field: "Hello isn’t it", cursor: 14, selected: 0) && !TextInjector.matches("Can you", field: "Can you play", cursor: 7, selected: 5)
+               && !TextInjector.matches("Can you", field: "Can yuo", cursor: 7, selected: 0) && !TextInjector.matches("abc", field: "ab", cursor: 9, selected: 0), "only corrects text it can recognise", &f)
+        func glue(_ parts: [String]) -> String {
+            var p: [DictationSession.Piece] = []
+            for r in parts { p.append(.init(raw: r, clean: QuickPolish.apply(r), continues: !p.isEmpty && DictationSession.continues(r, after: p.last!.raw))) }
+            return DictationSession.compose(p)
+        }
+        for (parts, want) in [(["We need the audit.", "to be run before launch."], "We need the audit to be run before launch."),
+                              (["It is done.", "now we wait."], "It is done. Now we wait."), (["It works for security.", "and it is fast."], "It works for security, and it is fast."),
+                              (["We checked the site.", "so please approve it"], "We checked the site, so please approve it."), (["Is it ready?", "or not"], "Is it ready? Or not"),
+                              (["I talked to", "SEO team."], "I talked to SEO team."), (["The plan is ready.", "But I disagree."], "The plan is ready. But I disagree.")] {
+            expect(glue(parts) == want, "join → “\(glue(parts))”", &f)
+        }
+        let slow = session(.balanced, delay: 5); slow.add([1]); let t0 = Date(); let b = try? await slow.finish()
+        expect(Date().timeIntervalSince(t0) < 1 && b?.text.hasPrefix("Phrase number 1") == true, "slow model → tidy text within the budget", &f)
+        // Cleanup that starts in the pause before the release, and one that is cut short.
+        var cleans = 0
+        @MainActor func counted(_ delay: Double) -> DictationSession {
+            DictationSession(speed: .balanced, budget: 0.1, transcribe: { _, _ in ("please check all of the pages again today", 0) }, fix: { $0 },
+                             clean: { t in cleans += 1; try await Task.sleep(nanoseconds: UInt64(delay * 1e9)); return (t + " CLEAN", delay) })
+        }
+        let ahead = counted(0.5); ahead.patience = { 0.3 }
+        ahead.anticipate("please check all of the pages again today"); try? await Task.sleep(nanoseconds: 400_000_000)
+        ahead.add([1]); let ao = try? await ahead.finish()
+        expect(ao?.text.hasSuffix("CLEAN") == true && cleans == 1, "cleanup started in the pause is reused", &f)
+        cleans = 0; let other = counted(0.01); other.patience = { 2 }
+        other.anticipate("please check all of the pages"); other.add([1]); let oo = try? await other.finish()
+        expect(oo?.text == "Please check all of the pages again today CLEAN", "an outdated early cleanup is ignored", &f)
+        let rush = counted(5); rush.patience = { 5 }; rush.add([1]); let r0 = Date()
+        Task { try? await Task.sleep(nanoseconds: 200_000_000); rush.hurry() }
+        let ro = try? await rush.finish()
+        expect(Date().timeIntervalSince(r0) < 1 && ro?.text.hasPrefix("Please check") == true && ro?.usedModel == false, "a new dictation cuts the cleanup short", &f)
+        expect(DictationSession.looksLikeList("First, call them. Second, send it.") && !DictationSession.looksLikeList("The first page is slow."), "list detection", &f)
+        expect(TextInjector.chunks("Hello 👩‍👩‍👧 world, this is a longer text").allSatisfy { $0.count <= 16 || String(utf16CodeUnits: $0, count: $0.count).count == 1 }
+               && TextInjector.chunks("a👩‍👩‍👧b").map { String(utf16CodeUnits: $0, count: $0.count) }.joined() == "a👩‍👩‍👧b", "typing keeps emoji whole", &f)
+        let m = SpeechMetrics.measure("um like I like it, you know, in case you will come", seconds: 6)
+        expect(m.like == 2 && m.youKnow == 1 && m.hesitations == 1 && m.inCaseWill == 1 && m.words == 12 && m.wpm == 120, "speaking metrics \(m)", &f)
+        return f
+    }
+}
+
+if args.count >= 2, args[1] == "coursetest" {
+    runSuite("COURSE TEST") {
+        var f = 0
+        guard let c = Course.load() else { print("no course"); return 1 }
+        expect(c.units.count == 8 && c.lessons.count == 32, "8 units, 32 lessons", &f)
+        expect(Set(c.lessons.map(\.id)).count == c.lessons.count, "lesson ids are unique", &f)
+        let own = Course.personal()     // private file: checked when this Mac has one
+        if FileManager.default.fileExists(atPath: Course.personalURL.path) { expect(own?.lessons.isEmpty == false, "personal lessons decode", &f) }
+        expect(Set((c.lessons + (own?.lessons ?? [])).map(\.id)).count == c.lessons.count + (own?.lessons.count ?? 0), "personal lesson ids don't clash", &f)
+        for l in c.lessons + (own?.lessons ?? []) {
+            for e in l.exercises {
+                var ok = AnswerCheck.isCorrect(e.answer, for: e) && !e.why.isEmpty
+                switch e.kind {
+                case .choose: ok = ok && e.prompt.contains("___") && Set(e.options ?? []).count == 3 && e.options!.filter { AnswerCheck.isCorrect($0, for: e) }.count == 1
+                case .fix: ok = ok && !AnswerCheck.isCorrect(e.prompt, for: e) && (e.accept ?? []).allSatisfy { AnswerCheck.isCorrect($0, for: e) }
+                case .build: ok = ok && e.answer.split(separator: " ").count >= 3
+                default: break
+                }
+                if !ok { expect(false, "\(l.id) \(e.kind) “\(e.prompt)” / “\(e.answer)” \(e.options ?? [])", &f) }
+            }
+            if Set(l.exercises.map(\.id)).count != l.exercises.count { expect(false, "\(l.id) repeats an exercise", &f) }
+        }
+        let fix = Exercise(kind: .fix, prompt: "x", answer: "We don't have an About page.", options: nil, extra: nil, accept: nil, why: "w")
+        expect(AnswerCheck.isCorrect("we do not have an about page", for: fix), "case, dots and contractions don't matter", &f)
+        expect(!AnswerCheck.isCorrect("we don't have About page", for: fix), "a missing article does matter", &f)
+        expect(AnswerCheck.spokenScore(target: "Why can't we use this plugin?", heard: "Why can't we use this plug-in") >= 80, "spoken: near match", &f)
+        expect(AnswerCheck.spokenScore(target: "Why can't we use this plugin?", heard: "Why we can't use this plugin?") < 85, "spoken: wrong order scores lower", &f)
+
+        let path = NSTemporaryDirectory() + "lwf-course-\(UUID().uuidString).sqlite"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        guard let s = try? CourseStore(path: path) else { return f + 1 }
+        let now = Date(), day = 86400.0
+        s.complete(lesson: "if-1", score: 80, xp: 13, date: now.addingTimeInterval(-day))
+        s.complete(lesson: "if-1", score: 60, xp: 11, date: now)
+        expect(s.done() == ["if-1": 80] && s.totalXP() == 24, "best score kept, XP adds up", &f)
+        expect(Array(s.dailyXP(now: now).suffix(2)) == [13, 11], "XP by day", &f)
+        expect(CourseStore.streak(s.xpDates(), now: now) == 2 && CourseStore.streak([now.addingTimeInterval(-3 * day)], now: now) == 0, "streak", &f)
+        s.logTalk(SpeechMetrics.measure("like this", seconds: 5)); expect(s.talks().first?.like == 1, "talk log", &f)
+        expect(c.next(done: ["if-1"]) == .init(unit: 0, lesson: 1) && c.next(done: Set(c.lessons.map(\.id))) == nil, "next lesson", &f)
+        if FileManager.default.fileExists(atPath: PersonalPlan.url.path) {
+            let p = PersonalPlan.load()
+            expect(p != nil, "personal plan decodes", &f)
+            let ids = Set(c.units.map(\.id))
+            expect(p.map { Set($0.focus.keys).isSubset(of: ids) && $0.weeks.allSatisfy { Set($0.units).isSubset(of: ids) } } ?? false, "plan points at real units", &f)
+        }
+        return f
+    }
+}
+
+/// Plays recordings into the pipeline at real speed and reports the wait after the last word.
+if args.count >= 3, args[1] == "pipetest" {
+    runSuite("PIPE TEST") {
+        var f = 0
+        let env = ProcessInfo.processInfo.environment // FAST=1: no real-time wait, SHOW=1: print text
+        for file in args.dropFirst(2) where file.hasSuffix(".wav") {
+            guard let samples = try? AudioRecorder.readWAV(URL(fileURLWithPath: file)), !samples.isEmpty else { f += 1; continue }
+            let s = Orchestrator.shared.makeSession(appName: "Notes")
+            let live = LiveDictation(session: s, transcribe: Orchestrator.shared.liveTranscribe())
+            var first: Double?, shown: Double?, last = "", grew = true
+            let start = Date()
+            live.onText = { certain, preview in
+                let t = Date().timeIntervalSince(start)
+                if shown == nil, !preview.isEmpty { shown = t }
+                if first == nil, !certain.isEmpty { first = t }
+                if !certain.hasPrefix(last) { grew = false }
+                if env["SHOW"] != nil { print(String(format: "   %4.1fs ", t) + certain + " ⟨" + preview.dropFirst(certain.count) + "⟩") }
+                last = certain
+            }
+            var n = 0
+            while n < samples.count, env["FAST"] == nil {
+                n = min(samples.count, Int(Date().timeIntervalSince(start) * 16000))
+                live.tick(Array(samples[..<n]))
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            let typed = last, released = Date()
+            var complete = 0.0
+            let onText = live.onText
+            live.onText = { onText?($0, $1); complete = Date().timeIntervalSince(released) }
+            s.patience = { 5 }
+            live.stop(samples)
+            guard let out = try? await s.finish() else { print("  FAIL \(file)"); f += 1; continue }
+            print(String(format: "clip %5.1fs  phrases %d  shown %4.1fs  typed %4.1fs  WORDS DONE +%.2fs  CORRECTED +%.2fs  (stt %.1f llm %.1f)", Double(samples.count) / 16000, out.phrases, shown ?? -1, first ?? -1, complete,
+                         Date().timeIntervalSince(released), out.sttSeconds, out.llmSeconds))
+            if env["SHOW"] != nil { print("   \(out.text)") }
+            if env["FAST"] == nil {
+                let all = out.raw.split(separator: " ").count
+                print("   typed while speaking: \(typed.split(separator: " ").count) of \(all) words; correction −\(TextInjector.edit(from: typed, to: out.text).delete)")
+                expect(grew, "typed text only grows", &f)
+                expect(live.transcript.text.split(separator: " ").count == all, "every word once", &f)
+                if samples.count > 16000 * 4 { expect((first ?? 99) < 4, "first words typed within 4 s", &f) }
+            }
+            expect(env["FAST"] != nil || out.usedModel || !CleanupPolicy.shouldClean(out.raw), "the cleanup result is used", &f)
+            if out.text.isEmpty { f += 1 }
+        }
+        return f
+    }
+}
+
+if args.count >= 3, args[1] == "bench" {
+    runSuite("BENCH") { await Benchmark.run(dir: args[2], filter: args.count >= 4 ? args[3] : "") }
+}
+
+if args.count >= 3, args[1] == "fixtext" {
+    print(Settings.shared.glossary.correct(args[2]))
+    exit(0)
+}
+
+/// Types into this process's own hidden-from-Dock window, never into the user's apps.
+if args.count >= 2, args[1] == "typetest" {
+    runSuite("TYPE TEST") {
+        var f = 0
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        let v = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        v.isAutomaticQuoteSubstitutionEnabled = false
+        w.contentView = v; w.makeFirstResponder(v)
+        let text = "Quixly’s wiki: 100% ready, isn't it? Привіт 👩‍👩‍👧."
+        for u in TextInjector.chunks(text) {
+            let src = CGEventSource(stateID: .privateState)
+            guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true) else { return 1 }
+            e.flags = []; e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
+            if let n = NSEvent(cgEvent: e) { v.interpretKeyEvents([n]) }
+        }
+        expect(v.string == text, "typed “\(v.string)”", &f)
+        return f
+    }
+}
+
+/// Renders screens to PNG files without showing a window: `snapshot <dir> [dark]`.
+if args.count >= 3, args[1] == "snapshot" {
+    runSuite("SNAPSHOT") {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let dark = args.contains("dark"), dir = URL(fileURLWithPath: args[2]), orch = Orchestrator.shared, m = CourseModel.shared
+        @MainActor func shot<V: View>(_ name: String, _ w: CGFloat, _ h: CGFloat, _ view: V) async {
+            let win = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: w, height: h), styleMask: [.borderless], backing: .buffered, defer: false)
+            win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let host = NSHostingView(rootView: view.environmentObject(orch).environment(\.colorScheme, dark ? .dark : .light).tint(Theme.accent).groupBoxStyle(LWFCardStyle()))
+            host.frame = NSRect(x: 0, y: 0, width: w, height: h)
+            win.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name)\(dark ? "-dark" : "").png"))
+        }
+        guard let u = m.course?.units.filter({ $0.count == nil }), !u.isEmpty else { return 1 }
+        if let own = m.mistakes?.units { await shot("mine", 720, 600, LessonPlayer(unit: own[0], lesson: own[0].lessons[1], previewIndex: 2)); await shot("mineguide", 580, 580, GuideView(unit: own[1])) }
+        await shot("today", 830, 1500, TodayView())
+        await shot("plan", 830, 1500, PlanView())
+        await shot("practice", 830, 1100, LearnView())
+        await shot("settings", 830, 1300, SettingsTab())
+        await shot("guide", 580, 580, GuideView(unit: u[0]))
+        await shot("choose", 720, 600, LessonPlayer(unit: u[0], lesson: u[0].lessons[0]))
+        await shot("right", 720, 600, LessonPlayer(unit: u[0], lesson: u[0].lessons[0], previewAnswer: u[0].lessons[0].exercises[0].answer))
+        await shot("wrong", 720, 600, LessonPlayer(unit: u[2], lesson: u[2].lessons[1], previewAnswer: "We don't have About page."))
+        await shot("build", 720, 600, LessonPlayer(unit: u[3], lesson: u[3].lessons[1], previewIndex: 1))
+        await shot("speak", 720, 600, LessonPlayer(unit: u[4], lesson: u[4].lessons[0], previewIndex: 7))
+        await shot("done", 720, 600, LessonPlayer(unit: u[1], lesson: u[1].lessons[0], previewDone: true))
+        await shot("talk", 640, 580, TalkCheckView())
+        let sample = "So we launched it and, like, the client was, you know, happy with it. We have like two things left to do this week."
+        await shot("talkresult", 640, 580, TalkCheckView(preview: (sample, SpeechMetrics.measure(sample, seconds: 11))))
+        let o = OverlayModel(); o.text = "So we can launch it on Friday"; o.level = 0.6; o.tint = .red
+        await shot("overlay", 520, 60, OverlayView(model: o).background(Theme.canvas))
+        await shot("menubar", 300, 380, MenuBarView().background(Theme.canvas))
+        return 0
+    }
+}
+
 LWFApp.main()
 
 final class ExitCodeBox: @unchecked Sendable {
@@ -478,13 +769,13 @@ struct LWFApp: App {
                 .environmentObject(Orchestrator.shared)
                 .onAppear { Orchestrator.shared.refreshHistory() }
         }
-        .defaultSize(width: 860, height: 560)
+        .defaultSize(width: 1040, height: 760)
         .commands {
             CommandMenu("Go") {
-                Button("History") { Orchestrator.shared.dashboardTab = 0 }.keyboardShortcut("1")
-                Button("Learn") { Orchestrator.shared.dashboardTab = 1 }.keyboardShortcut("2")
-                Button("Lists") { Orchestrator.shared.dashboardTab = 2 }.keyboardShortcut("3")
-                Button("Settings") { Orchestrator.shared.dashboardTab = 3 }.keyboardShortcut("4")
+                ForEach(Tab.all, id: \.id) { t in
+                    Button(t.title) { Orchestrator.shared.dashboardTab = t.id }
+                        .keyboardShortcut(KeyEquivalent(Character("\(t.id + 1)")))
+                }
             }
         }
     }

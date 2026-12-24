@@ -45,18 +45,22 @@ final class HistoryStore {
         }
         // Migration for pre-existing DBs; errors mean the column already exists.
         sqlite3_exec(db, "ALTER TABLE history ADD COLUMN pron_json TEXT;", nil, nil, nil)
+        // Seconds between releasing the key and the text appearing: what the user feels.
+        sqlite3_exec(db, "ALTER TABLE history ADD COLUMN wait_seconds REAL;", nil, nil, nil)
+        sqlite3_busy_timeout(db, 3000)
     }
 
     deinit { sqlite3_close(db) }
 
     @discardableResult
     func insert(raw: String, cleaned: String?, appName: String?,
-                sttSeconds: Double, llmSeconds: Double, audioPath: String?) throws -> Int64 {
+                sttSeconds: Double, llmSeconds: Double, audioPath: String?,
+                waitSeconds: Double? = nil) throws -> Int64 {
         try queue.sync {
             var stmt: OpaquePointer?
             let sql = """
-            INSERT INTO history (date, raw_text, cleaned_text, app_name, stt_seconds, llm_seconds, audio_path)
-            VALUES (?,?,?,?,?,?,?);
+            INSERT INTO history (date, raw_text, cleaned_text, app_name, stt_seconds, llm_seconds, audio_path, wait_seconds)
+            VALUES (?,?,?,?,?,?,?,?);
             """
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
                 throw LWFError("insert prepare failed: \(String(cString: sqlite3_errmsg(db)))")
@@ -69,6 +73,7 @@ final class HistoryStore {
             sqlite3_bind_double(stmt, 5, sttSeconds)
             sqlite3_bind_double(stmt, 6, llmSeconds)
             if let audioPath { sqlite3_bind_text(stmt, 7, audioPath, -1, Self.transient) } else { sqlite3_bind_null(stmt, 7) }
+            if let waitSeconds { sqlite3_bind_double(stmt, 8, waitSeconds) } else { sqlite3_bind_null(stmt, 8) }
             guard sqlite3_step(stmt) == SQLITE_DONE else {
                 throw LWFError("insert failed: \(String(cString: sqlite3_errmsg(db)))")
             }
@@ -145,6 +150,19 @@ final class HistoryStore {
             defer { sqlite3_finalize(stmt) }
             sqlite3_bind_int64(stmt, 1, id)
             sqlite3_step(stmt)
+        }
+    }
+
+    /// Median wait (key release → text) over the last `n` timed dictations.
+    func medianWait(last n: Int = 30) -> Double? {
+        queue.sync {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "SELECT wait_seconds FROM history WHERE wait_seconds IS NOT NULL ORDER BY id DESC LIMIT ?;", -1, &stmt, nil) == SQLITE_OK else { return nil }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int(stmt, 1, Int32(n))
+            var v: [Double] = []
+            while sqlite3_step(stmt) == SQLITE_ROW { v.append(sqlite3_column_double(stmt, 0)) }
+            return v.isEmpty ? nil : v.sorted()[v.count / 2]
         }
     }
 }

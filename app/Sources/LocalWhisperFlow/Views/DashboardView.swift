@@ -11,10 +11,7 @@ struct DashboardView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: selection) {
-                Label("History", systemImage: "clock.arrow.circlepath").tag(0)
-                Label("Learn", systemImage: "graduationcap").tag(1)
-                Label("Lists", systemImage: "list.bullet").tag(2)
-                Label("Settings", systemImage: "gearshape").tag(3)
+                ForEach(Tab.all, id: \.id) { Label($0.title, systemImage: $0.icon).font(Theme.round(14, .semibold)).padding(.vertical, 3).tag($0.id) }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
@@ -22,31 +19,28 @@ struct DashboardView: View {
         } detail: {
             Group {
                 switch orch.dashboardTab {
-                case 1: LearnView()
-                case 2: ListsView()
-                case 3: SettingsTab()
-                default: HistoryTab()
+                case Tab.practice: LearnView()
+                case Tab.progress: PlanView()
+                case Tab.history: HistoryTab()
+                case Tab.lists: ListsView()
+                case Tab.settings: SettingsTab()
+                default: TodayView()
                 }
             }
-            .navigationTitle(["History", "Learn", "Lists", "Settings"][min(orch.dashboardTab, 3)])
+            .navigationTitle(Tab.all.first { $0.id == orch.dashboardTab }?.title ?? "Today")
         }
         .tint(Theme.accent)
         .environment(\.font, .system(size: Theme.baseSize))
         .groupBoxStyle(LWFCardStyle())
         .buttonBorderShape(.capsule)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(settings.appearance == "system" ? nil : settings.appearance == "dark" ? .dark : .light)
         .frame(minWidth: 880, minHeight: 580)
     }
 
     /// Branded header at the top of the sidebar with a live status line.
     private var sidebarHeader: some View {
         HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(Theme.accent.gradient).frame(width: 30, height: 30)
-                Image(systemName: orch.status == .recording ? "mic.fill" : "waveform")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            Mascot(mood: orch.status == .recording ? .listening : .calm, size: 34)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Whisper Flow").font(.system(size: 13, weight: .semibold))
                 Text(orch.serversReady ? "Ready" : "Starting…")
@@ -86,12 +80,12 @@ struct HistoryTab: View {
                                     .foregroundStyle(.orange)
                             } else {
                                 Image(systemName: "checkmark.circle")
-                                    .foregroundStyle(.green)
+                                    .foregroundStyle(Theme.good)
                             }
                         }
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.scaled(13))
+                    .foregroundStyle(Theme.textMuted)
                 }
                 .tag(entry.id)
             }
@@ -110,7 +104,7 @@ struct HistoryTab: View {
                 EntryDetailView(entry: entry)
             } else {
                 Text("Select a dictation")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textMuted)
             }
         }
     }
@@ -132,7 +126,7 @@ struct EntryDetailView: View {
         for quote in quotes {
             var searchStart = text.startIndex
             while let range = text[searchStart...].range(of: quote, options: .caseInsensitive) {
-                text[range].foregroundColor = .red
+                text[range].foregroundColor = Theme.bad
                 text[range].underlineStyle = .single
                 searchStart = range.upperBound
             }
@@ -153,6 +147,8 @@ struct EntryDetailView: View {
                         }
                     }
                 }
+                TeachWordRow()
+
                 HStack(spacing: 12) {
                     statChip("STT", String(format: "%.2fs", entry.sttSeconds))
                     if entry.llmSeconds > 0 {
@@ -168,7 +164,7 @@ struct EntryDetailView: View {
                 } else {
                     HStack {
                         Text("No coach feedback yet.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textMuted)
                         Button("Analyze my English") {
                             orch.runCoach(id: entry.id, transcript: entry.rawText)
                         }
@@ -182,8 +178,8 @@ struct EntryDetailView: View {
                         if orch.pronInFlight.contains(entry.id) {
                             ProgressView().controlSize(.small)
                             Text("Analyzing pronunciation (30–60s)…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(Theme.scaled(13))
+                                .foregroundStyle(Theme.textMuted)
                         } else {
                             Button {
                                 orch.runPronunciation(entry: entry)
@@ -206,13 +202,13 @@ struct EntryDetailView: View {
                             let id = store.createList(name: name)
                             store.addItems(listID: id, parsed.items.map { ($0.text, $0.note) })
                             savedListMessage = "✓ Saved \(parsed.items.count) to “\(name)”"
-                            orch.dashboardTab = 2
+                            orch.dashboardTab = Tab.lists
                         }
                     } label: {
                         Label("Save as list", systemImage: "list.bullet.rectangle")
                     }
                     if let msg = savedListMessage {
-                        Text(msg).font(.caption).foregroundStyle(Theme.accent)
+                        Text(msg).font(Theme.scaled(13)).foregroundStyle(Theme.accent)
                     }
                     Spacer()
                     Button(role: .destructive) {
@@ -233,7 +229,7 @@ struct EntryDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textMuted)
                 .kerning(0.5)
             content()
                 .font(Theme.scaled(14))
@@ -243,14 +239,40 @@ struct EntryDetailView: View {
 
     func statChip(_ label: String, _ value: String) -> some View {
         HStack(spacing: 4) {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Theme.textMuted)
             Text(value).fontWeight(.medium)
         }
-        .font(.caption)
+        .font(Theme.scaled(13))
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
         .background(Theme.accent.opacity(0.10), in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.18)))
+    }
+}
+
+/// Correct a misheard name once; the app fixes it from then on.
+struct TeachWordRow: View {
+    @State private var heard = ""
+    @State private var correct = ""
+    @State private var saved: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Heard a name wrong? Teach it once.").font(Theme.round(14)).foregroundStyle(Theme.text)
+            HStack {
+                TextField("It wrote", text: $heard).frame(maxWidth: 170)
+                Image(systemName: "arrow.right").foregroundStyle(Theme.textMuted)
+                TextField("I said", text: $correct).frame(maxWidth: 170)
+                Button("Teach") {
+                    Settings.shared.glossary.teach(heard: heard, correct: correct)
+                    saved = "“\(heard)” will now become “\(correct)”."
+                    heard = ""; correct = ""
+                }
+                .disabled(heard.trimmingCharacters(in: .whitespaces).isEmpty || correct.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .textFieldStyle(.roundedBorder)
+            if let saved { Text(saved).font(Theme.scaled(13)).foregroundStyle(Theme.good) }
+        }
     }
 }
 
@@ -269,14 +291,14 @@ struct CoachFeedbackView: View {
             }
 
             if !feedback.grammar.isEmpty {
-                Text("GRAMMAR").font(.caption).foregroundStyle(.secondary)
+                Text("GRAMMAR").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 ForEach(feedback.grammar, id: \.self) { item in
                     correctionRow(wrong: item.quote, right: item.correction, why: item.explanation)
                 }
             }
 
             if !feedback.word_choice.isEmpty {
-                Text("WORD CHOICE").font(.caption).foregroundStyle(.secondary)
+                Text("WORD CHOICE").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 ForEach(feedback.word_choice, id: \.self) { item in
                     correctionRow(wrong: item.quote, right: item.better, why: item.explanation)
                 }
@@ -285,7 +307,7 @@ struct CoachFeedbackView: View {
             if let praise = feedback.praise, !praise.isEmpty {
                 Text(praise)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textMuted)
                     .padding(.top, 4)
             }
         }
@@ -297,11 +319,11 @@ struct CoachFeedbackView: View {
     func correctionRow(wrong: String, right: String, why: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(wrong).strikethrough().foregroundStyle(.red)
-                Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
-                Text(right).fontWeight(.semibold).foregroundStyle(.green)
+                Text(wrong).strikethrough().foregroundStyle(Theme.bad)
+                Image(systemName: "arrow.right").font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
+                Text(right).fontWeight(.semibold).foregroundStyle(Theme.good)
             }
-            Text(why).font(.callout).foregroundStyle(.secondary)
+            Text(why).font(.callout).foregroundStyle(Theme.textMuted)
         }
         .padding(.vertical, 3)
     }
@@ -326,10 +348,10 @@ struct PronunciationView: View {
                 ForEach(analysis.words, id: \.self) { w in
                     HStack(spacing: 8) {
                         Text(w.word).fontWeight(.medium)
-                        Text("/\(w.expected)/").font(.callout).foregroundStyle(.secondary)
+                        Text("/\(w.expected)/").font(.callout).foregroundStyle(Theme.textMuted)
                         Spacer()
                         Text("\(w.score)%")
-                            .font(.caption)
+                            .font(Theme.scaled(13))
                             .foregroundStyle(w.score < 50 ? .red : .orange)
                     }
                 }
@@ -340,8 +362,8 @@ struct PronunciationView: View {
                     .textSelection(.enabled)
             }
             Text("Scores are approximate — they measure how clearly an acoustic model recognized each word.")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(Theme.scaled(12))
+                .foregroundStyle(Theme.textMuted)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -365,7 +387,7 @@ struct SettingsTab: View {
         Form {
             Section("Lesson engine (learning intelligence)") {
                 Picker("Engine", selection: $settings.learningEngine) {
-                    Text("Claude Opus 4.8 — my subscription").tag("claude")
+                    Text("Claude, my subscription").tag("claude")
                     Text("Local (Ollama) — fully offline").tag("ollama")
                 }
                 HStack {
@@ -394,15 +416,42 @@ struct SettingsTab: View {
                         }
                     }
                     if let msg = connectMessage {
-                        Text(msg).font(.caption)
+                        Text(msg).font(Theme.scaled(13))
                             .foregroundStyle(msg.hasPrefix("✓") ? .green : .orange)
                     }
                 }
                 Text("Claude engine sends your mistakes and transcript snippets to Anthropic for analysis and uses your Claude Max plan (never an API key). Dictation itself always stays on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
             }
 
+            Section("Speed and typing") {
+                Picker("Cleanup", selection: $settings.speed) {
+                    Text("Instant: tidy up without a model").tag("instant")
+                    Text("Balanced: correct the text if it's quick").tag("balanced")
+                    Text("Polished: always wait for the model").tag("polished")
+                }
+                Toggle("Type while I'm still speaking", isOn: $settings.liveTyping)
+                Text("Words appear at your cursor about 2 seconds after you say them and are corrected when you release the key. Don't click or type until then.")
+                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
+                if let w = orch.history?.medianWait() {
+                    LabeledContent("Typical wait after you stop", value: String(format: "%.1f s", w))
+                }
+            }
+
+            GlossarySection()
+
             Section("Appearance") {
+                Picker("Theme", selection: $settings.appearance) {
+                    Text("Match Mac").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
+                Picker("Daily goal", selection: $settings.dailyGoal) {
+                    Text("15 XP: one lesson").tag(15)
+                    Text("30 XP: two lessons").tag(30)
+                    Text("45 XP: three lessons").tag(45)
+                }
                 Picker("Text size", selection: $settings.uiScale) {
                     Text("Comfortable").tag(1.0)
                     Text("Large").tag(1.15)
@@ -418,12 +467,6 @@ struct SettingsTab: View {
                     Text("large-v3-turbo — best for accents (recommended)").tag("large-v3-turbo")
                 }
                 .onChange(of: settings.whisperModel) { restartServer() }
-                TextField("Custom vocabulary (names/terms whisper should know)",
-                          text: $settings.customVocabulary, axis: .vertical)
-                    .lineLimit(2...4)
-                    .onSubmit { restartServer() }
-                Button("Apply vocabulary") { restartServer() }
-                    .controlSize(.small)
                 Picker("Language", selection: $settings.language) {
                     Text("English").tag("en")
                     Text("Auto-detect (multilingual)").tag("auto")
@@ -433,7 +476,7 @@ struct SettingsTab: View {
                 if restarting {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("Restarting whisper-server…").font(.caption).foregroundStyle(.secondary)
+                        Text("Restarting whisper-server…").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                     }
                 }
                 LabeledContent("Models folder", value: settings.modelsDir.path)
@@ -453,17 +496,16 @@ struct SettingsTab: View {
                 Toggle("Real-time coach nudges", isOn: $settings.nudgeEnabled)
                     .disabled(!settings.coachEnabled)
                 Text("Flash the top correction in the overlay after you dictate (English only).")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 TextField("Quiz focus topics", text: $settings.focusTopics)
             }
 
             Section("My writing style") {
-                TextField("Personal style guide (always applied)",
-                          text: $settings.styleGuide, axis: .vertical)
+                MicField(title: "Personal style guide (always applied)", text: $settings.styleGuide)
                     .lineLimit(2...5)
                 Text("Example: \"short sentences, no exclamation marks, prefer 'Hi' over 'Hello'\"")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.scaled(13))
+                    .foregroundStyle(Theme.textMuted)
             }
 
             Section("Per-app tone") {
@@ -491,20 +533,20 @@ struct SettingsTab: View {
                     }
                 }
                 Text("When you dictate into a matching app, the cleanup adapts its tone automatically.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.scaled(13))
+                    .foregroundStyle(Theme.textMuted)
             }
 
             Section("Text substitutions") {
                 Toggle("Spoken formatting commands", isOn: $settings.spokenFormatting)
                 Text("Say \"new line\", \"new paragraph\", or \"bullet point\" to add structure.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
 
-                Text("Replacements (fix mis-hearings)").font(.caption).foregroundStyle(.secondary)
+                Text("Replacements (fix mis-hearings)").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 ForEach(settings.replacements.keys.sorted(), id: \.self) { key in
                     HStack {
                         Text(key).frame(width: 110, alignment: .leading)
-                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "arrow.right").font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
                         TextField("replacement", text: Binding(
                             get: { settings.replacements[key] ?? "" },
                             set: { settings.replacements[key] = $0 }))
@@ -523,11 +565,11 @@ struct SettingsTab: View {
                     }
                 }
 
-                Text("Snippets (expand phrases)").font(.caption).foregroundStyle(.secondary)
+                Text("Snippets (expand phrases)").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 ForEach(settings.snippets.keys.sorted(), id: \.self) { key in
                     HStack {
                         Text(key).frame(width: 110, alignment: .leading)
-                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "arrow.right").font(Theme.scaled(12)).foregroundStyle(Theme.textMuted)
                         TextField("expansion", text: Binding(
                             get: { settings.snippets[key] ?? "" },
                             set: { settings.snippets[key] = $0 }))
@@ -553,11 +595,11 @@ struct SettingsTab: View {
                     Text("Press ⇧+⇪ (Shift+Caps Lock) to start/stop").tag("shiftCapsLock")
                     Text("All of them").tag("both")
                 }
-                Text("Hold keys: keep pressed while speaking, release to insert. ⇧+⇪ toggle: press once to start, again to stop (Caps Lock state is auto-reset).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Hands-free: double-tap Right ⌥ or ⌃, talk, then tap once to stop. Hold keys: keep pressed while speaking, release to insert. ⇧+⇪ toggle: press once to start, again to stop (Caps Lock state is auto-reset).")
+                    .font(Theme.scaled(13))
+                    .foregroundStyle(Theme.textMuted)
                 Text("COMMAND MODE: hold Right ⌃ + Shift (⌃ᴿ+⇧), speak an instruction (\"make this more formal\", \"translate to English\"). It transforms the selected text — or writes new text if nothing is selected.")
-                    .font(.caption)
+                    .font(Theme.scaled(13))
                     .foregroundStyle(.teal)
             }
 
@@ -595,5 +637,43 @@ struct SettingsTab: View {
                 modelPath: settings.whisperModelPath, prompt: settings.customVocabulary)
             restarting = false
         }
+    }
+}
+
+/// Names the app must spell right, with the ways it usually mishears them.
+struct GlossarySection: View {
+    @ObservedObject var settings = Settings.shared
+    @State private var newTerm = ""
+
+    var body: some View {
+        Section("Names it must get right") {
+            ForEach(settings.glossary.terms) { t in
+                HStack {
+                    Text(t.term).fontWeight(.medium).frame(width: 150, alignment: .leading)
+                    TextField("Also heard as", text: Binding(
+                        get: { t.heardAs.joined(separator: ", ") },
+                        set: { v in
+                            guard let i = settings.glossary.terms.firstIndex(where: { $0.term == t.term }) else { return }
+                            settings.glossary.terms[i].heardAs = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                        }), prompt: Text("also heard as, with commas"))
+                        .labelsHidden()
+                    Button { settings.glossary.terms.removeAll { $0.term == t.term } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.plain).accessibilityLabel("Remove \(t.term)")
+                }
+            }
+            HStack {
+                TextField("New name", text: $newTerm, prompt: Text("a client, a tool, a person")).labelsHidden().onSubmit(add)
+                Button("Add name", action: add)
+            }
+            Text("Sound-alikes are fixed automatically. Changes apply to your next sentence.")
+                .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
+        }
+    }
+
+    private func add() {
+        let n = newTerm.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !settings.glossary.terms.contains(where: { $0.term.caseInsensitiveCompare(n) == .orderedSame }) else { return }
+        settings.glossary.terms.append(GlossaryTerm(term: n))
+        newTerm = ""
     }
 }

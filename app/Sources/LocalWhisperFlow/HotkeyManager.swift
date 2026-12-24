@@ -22,7 +22,7 @@ final class HotkeyManager {
     private var localMonitor: Any?
     private var isOptionDown = false
     private var isControlDown = false
-    private var commandArmed = false // Shift held during a Right-Control hold → command mode
+    private(set) var commandArmed = false // Shift held during a Right-Control hold → command mode
     private var lastCapsTrigger = Date.distantPast
 
     var onPress: (() -> Void)?              // hold semantics (Right Option / Right Control)
@@ -42,7 +42,7 @@ final class HotkeyManager {
 
             switch event.keyCode {
             case 61 where mode != "shiftCapsLock": // Right Option — hold to talk (always plain dictation)
-                let down = event.modifierFlags.contains(.option)
+                let down = Self.isDown(event.modifierFlags, .option, right: 0x40, left: 0x20)
                 if down && !self.isOptionDown {
                     self.isOptionDown = true
                     self.onPress?()
@@ -52,7 +52,7 @@ final class HotkeyManager {
                 }
 
             case 62 where mode != "shiftCapsLock": // Right Control — hold to talk; +Shift = command mode
-                let down = event.modifierFlags.contains(.control)
+                let down = Self.isDown(event.modifierFlags, .control, right: 0x2000, left: 0x1)
                 if down && !self.isControlDown {
                     self.isControlDown = true
                     self.commandArmed = event.modifierFlags.contains(.shift)
@@ -92,6 +92,14 @@ final class HotkeyManager {
         if let m = localMonitor { NSEvent.removeMonitor(m) }
         globalMonitor = nil
         localMonitor = nil
+    }
+
+    /// Is the RIGHT key of this pair held? The general flag stays set while the left one
+    /// is down too, and the recording then never ended. Keyboards that don't report
+    /// sides (NX_DEVICE… bits) fall back to the general flag.
+    static func isDown(_ flags: NSEvent.ModifierFlags, _ key: NSEvent.ModifierFlags, right: UInt, left: UInt) -> Bool {
+        guard flags.contains(key) else { return false }
+        return flags.rawValue & right != 0 || flags.rawValue & left == 0
     }
 
     /// Force the OS caps-lock modifier state via IOKit HID.

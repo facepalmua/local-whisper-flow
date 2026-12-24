@@ -57,13 +57,20 @@ whisper model into `~/Library/Application Support/LocalWhisperFlow/models/` → 
 
 Menu bar icon → **Open Dashboard**.
 
+- **Today**: your next lesson, daily goal, streak and XP, and the course as a path:
+  8 units, 32 three-minute lessons (choose, fix, build, listen, speak). Marking is
+  instant and offline. A missed sentence returns before the lesson ends and becomes a
+  review card. The **1-minute talk** counts "like", "you know" and words per minute.
+- **My plan**: weekly XP, talk trend and, if you add
+  `~/Library/Application Support/LocalWhisperFlow/plan.json`, your own numbers, unit
+  order and examples (format: `PersonalPlan` in `Course.swift`). It never leaves the Mac.
 - **History** — every dictation: raw transcript vs cleaned text, timings, the
   app it was typed into, and the **English Coach** panel: what you said,
   the correction, and a one-line explanation why. A 🎓 icon marks analyzed entries.
   With **real-time coach nudges** on (Settings → cleanup), the single most useful
   correction also flashes in the floating overlay right after your text lands
   (English only, throttled to once per ~45 s). Toggle it off any time.
-- **Learn** — the learning phase:
+- **Practice** — the exercise library:
   - *Review N due cards*: spaced repetition (SM-2). Cards you've missed
     resurface on a schedule; grade each **Again / Good / Easy** and the app
     picks the next review date. Also drives the practice-reminder popup.
@@ -101,7 +108,7 @@ Menu bar icon → **Open Dashboard**.
 
 | Where | Keys |
 |---|---|
-| Tabs | ⌘1 History · ⌘2 Learn · ⌘3 Lists · ⌘4 Settings |
+| Tabs | ⌘1 Today · ⌘2 Practice · ⌘3 My plan · ⌘4 History · ⌘5 Lists · ⌘6 Settings |
 | Quiz / lesson exercises | 1–4 answer · ⏎ next |
 | Card practice | ␣ reveal · ⏎ got it · A again |
 | Speaking practice | R record/stop · ⏎ next · A retry |
@@ -110,6 +117,13 @@ Menu bar icon → **Open Dashboard**.
 ### Dictation triggers
 
 - **Dictate**: hold **Right ⌥** or **Right ⌃**, speak, release.
+- **Hands-free**: double-tap Right ⌥ or Right ⌃, talk, tap once to stop.
+- **Live typing** (Settings → Speed and typing): words appear at your
+  cursor about 2 seconds after you say them. When you release the key, the text is
+  corrected in place. Click or type meanwhile and nothing is deleted: only the missing
+  words are added. Switch to another app and nothing is typed there: the text waits on
+  the clipboard (⌘V).
+- Press the key again while the last text is still being worked on: the app listens right away.
 - **Command mode**: hold **Right ⌃ + Shift**, speak an instruction ("make
   this more formal", "translate to English") — transforms the selected text,
   or writes new text if nothing is selected.
@@ -120,6 +134,9 @@ Menu bar icon → **Open Dashboard**.
 Every transcript runs through deterministic, offline transforms (Settings →
 Text substitutions):
 
+- **Names it must get right** — whisper is told your names, then sound-alikes,
+  known mishearings and neighbour rules are fixed. Teach one from any History entry.
+  Stored in `~/Library/Application Support/LocalWhisperFlow/glossary.json`.
 - **Replacements** — always-applied fixes for recurring mis-hearings (e.g.
   "Alamo" → "Ollama"). Whole-phrase, case-insensitive.
 - **Snippets** — trigger phrase → expansion (e.g. "my work email" →
@@ -130,6 +147,9 @@ Text substitutions):
 
 ### Speed
 
+- Speech is transcribed and cleaned **phrase by phrase while you talk**; only the last
+  phrase is left when you stop. Cleanup modes: Instant (no model), Balanced (default,
+  waits at most 1.5 s for the model after transcription) and Polished (always waits).
 - The Ollama model is kept **warm** (`keep_alive`) and pre-loaded when the app
   starts, so dictations don't pay a cold-start reload.
 - **Short, clean phrases skip the LLM cleanup** and paste immediately (Settings →
@@ -143,6 +163,9 @@ LocalWhisperFlow.app     ← the built app (rebuild: app/build-app.sh)
 app/                     ← Swift package source
   Sources/LocalWhisperFlow/
     main.swift             entry point + selftest dispatch
+    SpeechSegmenter.swift  finds pauses; DictationSession.swift runs phrases in order
+    Glossary.swift         names; QuickPolish.swift is the offline tidy-up
+    Course.swift           lessons + marking (content: app/tools/build-course.py)
     Orchestrator.swift     hotkey → record → STT → cleanup → inject → history
     AudioRecorder.swift    AVAudioEngine → 16 kHz mono WAV
     HotkeyManager.swift    Right-Option hold-to-talk (NSEvent monitors)
@@ -165,6 +188,11 @@ Headless end-to-end test of every non-UI component
 ```bash
 cd app && swift build
 .build/debug/LocalWhisperFlow selftest ../spike/testdata/nonnative.wav
+.build/debug/LocalWhisperFlow speechtest              # names, polish, segmenter, session
+.build/debug/LocalWhisperFlow coursetest              # course content, marking, XP, streak
+.build/debug/LocalWhisperFlow typetest                # live typing, into its own window
+SHOW=1 .build/debug/LocalWhisperFlow pipetest a.wav   # real-time pipeline and wait (FAST=1: no wait)
+.build/debug/LocalWhisperFlow snapshot /tmp/shots dark # render every screen to PNG
 .build/debug/LocalWhisperFlow sm2test                 # spaced-repetition scheduler
 .build/debug/LocalWhisperFlow liststest               # list store CRUD + parser fallback
 .build/debug/LocalWhisperFlow transformtest           # replacements/snippets/formatting
@@ -179,6 +207,17 @@ cd app && swift build
 # exit 0 on each = every stage passed
 ```
 
+Unit tests (no microphone, windows, servers or personal data) and the benchmark:
+
+```bash
+cd app && ./test.sh
+python3 bench/make-audio.py /tmp/lwf-bench                 # 192 clips: macOS voices, clean, fan, talking, quiet
+.build/release/LocalWhisperFlow bench /tmp/lwf-bench       # one request per clip: word errors and seconds
+LIVE=1 .build/release/LocalWhisperFlow bench /tmp/lwf-bench "a-clean"   # at real speed, through the pipeline
+```
+
+The benchmark uses the running whisper-server. `SHOW=1` prints every clip with an error.
+
 Test audio is generated with macOS TTS (`say`) — see `spike/testdata/`.
 
 ## Measured performance (M1 Pro, 32 GB)
@@ -187,6 +226,9 @@ Test audio is generated with macOS TTS (`say`) — see `spike/testdata/`.
 |---|---|---|
 | STT (whisper-server, small.en) | 0.4–0.7 s | model resident in RAM, Metal |
 | Cleanup (gemma2:9b) | 2–7 s | first call after idle reloads model (~20 s) |
+| **Last word typed after you stop** (live typing) | 0.4–0.8 s | 3–19 s clips |
+| Correction in place after that | 3–4 s after you stop | skipped as soon as you type, click or dictate again |
+| Wait after you stop, Balanced without live typing | 1.3–2.7 s | 8–32 s clips; the same clips took 3.6–6.0 s in 0.1 |
 | Coach (background) | 3–10 s | never blocks dictation |
 
 Ollama unloads models after 5 min idle (`OLLAMA_KEEP_ALIVE`). For always-instant

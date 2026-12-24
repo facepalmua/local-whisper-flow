@@ -14,7 +14,8 @@ final class OverlayController {
         hideTask?.cancel()
         switch status {
         case .recording:
-            show(text: "Listening…", symbol: "mic.fill", tint: .red)
+            // The microphone needs a moment: say "Listening" only when sound arrives.
+            show(text: "One moment…", symbol: "mic.fill", tint: .red)
         case .transcribing:
             show(text: "Transcribing…", symbol: "waveform", tint: .orange)
         case .cleaning:
@@ -45,6 +46,13 @@ final class OverlayController {
         }
     }
 
+    /// Microphone level, 0…1.
+    func setLevel(_ level: Float) {
+        guard model.visible, model.symbol == "mic.fill" else { return }
+        model.level = level
+        if level > 0, model.text == "One moment…" { model.text = "Listening…" }
+    }
+
     /// Live partial transcript while recording (streaming display).
     func setPartial(_ text: String) {
         guard model.visible, model.symbol == "mic.fill" else { return }
@@ -59,6 +67,18 @@ final class OverlayController {
         show(text: nudge.overlayText, symbol: "pencil.and.outline", tint: .indigo)
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    /// Something the user has to know now, such as "the text is on the clipboard".
+    func showNote(_ text: String) {
+        guard model.symbol != "mic.fill" || !model.visible else { return }
+        hideTask?.cancel()
+        show(text: text, symbol: "info.circle.fill", tint: .orange)
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             self?.hide()
         }
@@ -106,46 +126,40 @@ final class OverlayModel: ObservableObject {
     @Published var symbol = "mic.fill"
     @Published var tint: Color = .red
     @Published var visible = false
+    @Published var level: Float = 0
 }
 
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
-    @State private var pulse = false
 
     private var isRecording: Bool { model.symbol == "mic.fill" }
 
     var body: some View {
         HStack(spacing: 9) {
-            // Leading indicator: pulsing dot while recording, glyph otherwise.
             if isRecording {
-                Circle()
-                    .fill(model.tint)
-                    .frame(width: 9, height: 9)
-                    .scaleEffect(pulse ? 1.0 : 0.55)
-                    .opacity(pulse ? 1 : 0.5)
-                    .animation(.easeInOut(duration: 0.65).repeatForever(autoreverses: true), value: pulse)
+                Mascot(mood: .listening, size: 26, level: model.level, color: Theme.accent)
+                LevelBars(level: model.level)
             } else {
                 Image(systemName: model.symbol)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(model.tint)
             }
             Text(model.text)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(.primary)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.text)
                 .lineLimit(model.symbol == "pencil.and.outline" ? 2 : 1)
                 .truncationMode(model.symbol == "pencil.and.outline" ? .tail : .head)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: Capsule())
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            Capsule().strokeBorder(
+            RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
                 isRecording ? model.tint.opacity(0.35) : Color.primary.opacity(0.08),
                 lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { pulse = true }
     }
 }
