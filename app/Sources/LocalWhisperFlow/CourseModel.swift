@@ -19,6 +19,7 @@ final class CourseModel: ObservableObject {
 
     @Published private(set) var course: Course?
     @Published private(set) var plan: PersonalPlan?
+    @Published private(set) var mistakes: Course?
     @Published private(set) var done: [String: Int] = [:]
     @Published private(set) var week: [Int] = Array(repeating: 0, count: 7)
     @Published private(set) var totalXP = 0
@@ -33,7 +34,10 @@ final class CourseModel: ObservableObject {
         self.store = store
         self.learn = learn
         plan = PersonalPlan.load()
+        mistakes = Course.personal()
         course = Course.load()?.ordered(by: plan)
+        // The user's own mistakes come first.
+        if let own = mistakes?.units { course?.units.insert(contentsOf: own, at: 0) }
         refresh()
     }
 
@@ -50,6 +54,9 @@ final class CourseModel: ObservableObject {
         talks = store.talks()
         dueCards = learn?.dueCount() ?? 0
     }
+
+    /// First unfinished lesson of a unit, or the first one again when all are done.
+    func nextLesson(in unit: CourseUnit) -> CourseLesson? { unit.lessons.first { done[$0.id] == nil } ?? unit.lessons.first }
 
     /// Next lesson, finished lessons and the first lesson of every unit are open.
     func isOpen(_ p: Course.Position) -> Bool {

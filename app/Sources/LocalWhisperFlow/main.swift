@@ -510,12 +510,35 @@ if args.count >= 2, args[1] == "speechtest" {
                 clean: { text in try await Task.sleep(nanoseconds: UInt64(delay * 1e9)); return (text.replacingOccurrences(of: "Phrase", with: "CLEAN"), delay) })
         }
         let fast = session(.balanced, delay: 0.02, budget: 5); var order: [String] = []
-        fast.onText = { order.append($0) }
+        fast.onPhrase = { order.append($0) }
         for i in 1...4 { fast.add([Int16(i)]) }
         let a = try? await fast.finish()
-        expect(order.count == 4 && order.enumerated().allSatisfy { $0.element.contains("number \($0.offset + 1)") } && zip(order, order.dropFirst()).allSatisfy { $1.hasPrefix($0) }, "phrases arrive in order", &f)
+        expect(order.count == 4 && order.enumerated().allSatisfy { $0.element.contains("number \($0.offset + 1)") }, "phrases arrive in order", &f)
         expect(a?.usedModel == true && a?.text.contains("CLEAN") == true, "model result is used", &f)
-        expect(order.last.map { a?.text.hasPrefix($0) == true } ?? false, "typed text is always the start of the final text", &f)
+        // Live words: only ever grow, keep up with the speaker, survive changed guesses.
+        var lt = LiveTranscript(), grown: [String] = []
+        for h in ["Can you", "Can you type while", "Can you type while I'm speaking.", "Can you type while I'm speaking to the"] { _ = lt.hear(h); grown.append(lt.text) }
+        expect(grown == ["", "Can you", "Can you type while", "Can you type while I'm speaking"] , "live words \(grown)", &f)
+        lt.close("Can you type while I'm speaking to the search line?")
+        expect(lt.text == "Can you type while I'm speaking to the search line?", "phrase end completes the words", &f)
+        var two = LiveTranscript(); two.close("We need the audit."); let cut = two.text; two.close("to be run before launch.")
+        expect(cut == "We need the audit" && two.text == "We need the audit to be run before launch", "a pause inside a sentence", &f)
+        var three = LiveTranscript(); three.close("It is done."); _ = three.hear("Now we wait.", settled: true)
+        expect(three.text == "It is done. Now we wait", "a new sentence", &f)
+        for (from, to) in [("Can you type", "Can you type?"), ("like we can go", "We can go."), ("same", "same"), ("Hi 👩‍👩‍👧 there", "Hi")] {
+            let e = TextInjector.edit(from: from, to: to)
+            expect(String(from.dropLast(e.delete)) + e.insert == to, "correct “\(from)” → −\(e.delete) +“\(e.insert)”", &f)
+        }
+        // The pass running at key release becomes the final transcription, once.
+        let ls = session(.instant, delay: 0); var passes = 0
+        let ld = LiveDictation(session: ls, transcribe: { _, _ in passes += 1; try await Task.sleep(nanoseconds: 60_000_000); return "Please check the page." })
+        let clip = tone(1.5) + [Int16](repeating: 0, count: 3200)
+        ld.tick(clip); ld.stop(clip)
+        let lo = try? await ls.finish(); try? await Task.sleep(nanoseconds: 150_000_000)
+        expect(lo?.text == "Please check the page." && ld.transcript.text == "Please check the page" && passes == 1, "release reuses the running pass, no repeats: “\(ld.transcript.text)” \(passes)", &f)
+        expect(TextInjector.edit(from: "abc", to: "abc") == (0, ""), "nothing to correct", &f)
+        expect(TextInjector.matches("isn't it", field: "Hello isn’t it", cursor: 14, selected: 0) && !TextInjector.matches("Can you", field: "Can you play", cursor: 7, selected: 5)
+               && !TextInjector.matches("Can you", field: "Can yuo", cursor: 7, selected: 0) && !TextInjector.matches("abc", field: "ab", cursor: 9, selected: 0), "only corrects text it can recognise", &f)
         func glue(_ parts: [String]) -> String {
             var p: [DictationSession.Piece] = []
             for r in parts { p.append(.init(raw: r, clean: QuickPolish.apply(r), continues: !p.isEmpty && DictationSession.continues(r, after: p.last!.raw))) }
@@ -544,7 +567,10 @@ if args.count >= 2, args[1] == "coursetest" {
         guard let c = Course.load() else { print("no course"); return 1 }
         expect(c.units.count == 8 && c.lessons.count == 32, "8 units, 32 lessons", &f)
         expect(Set(c.lessons.map(\.id)).count == c.lessons.count, "lesson ids are unique", &f)
-        for l in c.lessons {
+        let own = Course.personal()     // private file: checked when this Mac has one
+        if FileManager.default.fileExists(atPath: Course.personalURL.path) { expect(own?.lessons.isEmpty == false, "personal lessons decode", &f) }
+        expect(Set((c.lessons + (own?.lessons ?? [])).map(\.id)).count == c.lessons.count + (own?.lessons.count ?? 0), "personal lesson ids don't clash", &f)
+        for l in c.lessons + (own?.lessons ?? []) {
             for e in l.exercises {
                 var ok = AnswerCheck.isCorrect(e.answer, for: e) && !e.why.isEmpty
                 switch e.kind {
@@ -592,21 +618,36 @@ if args.count >= 3, args[1] == "pipetest" {
         for file in args.dropFirst(2) where file.hasSuffix(".wav") {
             guard let samples = try? AudioRecorder.readWAV(URL(fileURLWithPath: file)), !samples.isEmpty else { f += 1; continue }
             let s = Orchestrator.shared.makeSession(appName: "Notes")
-            var seg = SpeechSegmenter(), first: Double?
+            let live = LiveDictation(session: s, transcribe: Orchestrator.shared.liveTranscribe())
+            var first: Double?, shown: Double?, last = "", grew = true
             let start = Date()
-            s.onText = { _ in if first == nil { first = Date().timeIntervalSince(start) } }
-            var n = 0
-            while n < samples.count {
-                n = env["FAST"] != nil ? samples.count : min(samples.count, Int(Date().timeIntervalSince(start) * 16000))
-                for r in seg.advance(Array(samples[..<n])) { s.add(Array(samples[r])) }
-                try? await Task.sleep(nanoseconds: 100_000_000)
+            live.onText = { certain, preview in
+                let t = Date().timeIntervalSince(start)
+                if shown == nil, !preview.isEmpty { shown = t }
+                if first == nil, !certain.isEmpty { first = t }
+                if !certain.hasPrefix(last) { grew = false }
+                if env["SHOW"] != nil { print(String(format: "   %4.1fs ", t) + certain + " ⟨" + preview.dropFirst(certain.count) + "⟩") }
+                last = certain
             }
-            let released = Date()
-            if seg.voicedSeconds >= 0.12 { s.add(Array(samples[seg.segmentStart...]), voicedSeconds: seg.voicedSeconds) }
+            var n = 0
+            while n < samples.count, env["FAST"] == nil {
+                n = min(samples.count, Int(Date().timeIntervalSince(start) * 16000))
+                live.tick(Array(samples[..<n]))
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            let typed = last, released = Date()
+            live.stop(samples)
             guard let out = try? await s.finish() else { print("  FAIL \(file)"); f += 1; continue }
-            print(String(format: "clip %5.1fs  phrases %d  first text at %4.1fs  WAIT %.2fs  (stt %.1f llm %.1f)", Double(samples.count) / 16000, out.phrases, first ?? -1,
+            print(String(format: "clip %5.1fs  phrases %d  shown %4.1fs  typed %4.1fs  WAIT %.2fs  (stt %.1f llm %.1f)", Double(samples.count) / 16000, out.phrases, shown ?? -1, first ?? -1,
                          Date().timeIntervalSince(released), out.sttSeconds, out.llmSeconds))
             if env["SHOW"] != nil { print("   \(out.text)") }
+            if env["FAST"] == nil {
+                let all = out.raw.split(separator: " ").count
+                print("   typed while speaking: \(typed.split(separator: " ").count) of \(all) words; correction −\(TextInjector.edit(from: typed, to: out.text).delete)")
+                expect(grew, "typed text only grows", &f)
+                expect(live.transcript.text.split(separator: " ").count == all, "every word once", &f)
+                if samples.count > 16000 * 4 { expect((first ?? 99) < 4, "first words typed within 4 s", &f) }
+            }
             if out.text.isEmpty { f += 1 }
         }
         return f
@@ -656,8 +697,9 @@ if args.count >= 3, args[1] == "snapshot" {
             host.cacheDisplay(in: host.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name)\(dark ? "-dark" : "").png"))
         }
-        guard let u = m.course?.units else { return 1 }
-        await shot("today", 830, 1100, TodayView())
+        guard let u = m.course?.units.filter({ $0.count == nil }), !u.isEmpty else { return 1 }
+        if let own = m.mistakes?.units { await shot("mine", 720, 600, LessonPlayer(unit: own[0], lesson: own[0].lessons[1], previewIndex: 2)); await shot("mineguide", 580, 580, GuideView(unit: own[1])) }
+        await shot("today", 830, 1500, TodayView())
         await shot("plan", 830, 1500, PlanView())
         await shot("practice", 830, 1100, LearnView())
         await shot("settings", 830, 1300, SettingsTab())

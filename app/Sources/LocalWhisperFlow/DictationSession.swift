@@ -30,16 +30,14 @@ final class DictationSession {
     private let transcribe: Transcribe
     private let fix: (String) -> String
     private let clean: Clean?
-    /// Called after each finished phrase with everything that is now certain, i.e.
-    /// without the last full stop: the next phrase may continue that sentence.
-    /// Every call, and the final text, starts with the text of the call before.
-    var onText: ((String) -> Void)?
+    /// Called for every phrase, in order, with its raw transcription ("" = nothing was said).
+    var onPhrase: ((String) -> Void)?
+    /// Raw text of the latest phrase, the context for the next one.
+    var lastRaw: String { pieces.last?.raw ?? "" }
 
     private var sttChain: Task<Void, Error>?
     private var cleanChain: Task<Void, Never>?
     private var pieces: [Piece] = []
-    private var emitted = 0
-    private var ready: Set<Int> = []
     private var stt = 0.0, llm = 0.0
     private var closed = false      // set when the budget ran out: late results are ignored
 
@@ -49,26 +47,33 @@ final class DictationSession {
         self.transcribe = transcribe; self.fix = fix; self.clean = clean
     }
 
-    func add(_ samples: [Int16], voicedSeconds: Double = .infinity) {
+    /// `known` is a transcription of the same audio that is already done or under way.
+    func add(_ samples: [Int16], voicedSeconds: Double = .infinity, known: Task<String, Error>? = nil) {
         let before = sttChain
         sttChain = Task { @MainActor [weak self] in
             try await before?.value
             guard let self else { return }
-            // Without its full stop, the context tells whisper the sentence may go on.
-            let r = try await transcribe(samples, Self.open(pieces.last?.raw ?? ""))
-            stt += r.seconds
-            let raw = fix(r.text)
+            let raw: String
+            if let k = try? await known?.value {
+                raw = k
+            } else {
+                // Without its full stop, the context tells whisper the sentence may go on.
+                let r = try await transcribe(samples, Self.open(lastRaw))
+                stt += r.seconds
+                raw = fix(r.text)
+            }
             if Self.trace { print("   raw| \(raw)") }
-            guard !QuickPolish.isHallucination(raw, voicedSeconds: voicedSeconds) else { return }
+            guard !QuickPolish.isHallucination(raw, voicedSeconds: voicedSeconds) else { onPhrase?(""); return }
             let i = pieces.count
             pieces.append(Piece(raw: raw, clean: QuickPolish.apply(raw),
                                 continues: i > 0 && Self.continues(raw, after: pieces[i - 1].raw)))
+            onPhrase?(pieces[i].clean)
             scheduleClean(i)
         }
     }
 
     private func scheduleClean(_ i: Int) {
-        guard speed != .instant, let clean, CleanupPolicy.shouldClean(pieces[i].raw) else { finish(i); return }
+        guard speed != .instant, let clean, CleanupPolicy.shouldClean(pieces[i].raw) else { return }
         let before = cleanChain
         cleanChain = Task { @MainActor [weak self] in
             await before?.value
@@ -81,15 +86,7 @@ final class DictationSession {
                     pieces[i].usedModel = true
                 }
             }
-            if !closed { finish(i) }
         }
-    }
-
-    private func finish(_ i: Int) {
-        ready.insert(i)
-        var moved = false
-        while ready.contains(emitted) { emitted += 1; moved = true }
-        if moved { onText?(Self.open(Self.compose(Array(pieces[..<emitted])))) }
     }
 
     /// Wait for the remaining work (bounded in `balanced`) and return everything.

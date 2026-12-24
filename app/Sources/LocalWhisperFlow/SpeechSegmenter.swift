@@ -18,6 +18,7 @@ struct SpeechSegmenter {
     private var floor: Float = 0.004        // running noise floor
     private var silentRun = 0
     private var voicedFrames = 0
+    private(set) var lastVoiced = 0         // sample index where the last sound ended
 
     init(config: Config = Config()) {
         self.config = config
@@ -43,7 +44,7 @@ struct SpeechSegmenter {
             frames.append(level)
             // Floor falls fast and rises slowly, so speech never becomes "noise".
             floor = level < floor ? floor * 0.7 + level * 0.3 : min(floor * 1.002, 0.02)
-            if level > max(floor * 3, 0.006) { voicedFrames += 1; silentRun = 0 } else { silentRun += 1 }
+            if level > max(floor * 3, 0.006) { voicedFrames += 1; silentRun = 0; lastVoiced = cursor } else { silentRun += 1 }
 
             let length = Double(cursor - segmentStart) / Double(config.sampleRate)
             if length >= config.minSegment, voicedSeconds >= 1, Double(silentRun) * 0.03 >= config.pause {

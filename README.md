@@ -118,8 +118,10 @@ Menu bar icon → **Open Dashboard**.
 
 - **Dictate**: hold **Right ⌥** or **Right ⌃**, speak, release.
 - **Hands-free**: double-tap Right ⌥ or Right ⌃, talk, tap once to stop.
-- **Live typing** (Settings → Speed and typing): finished phrases are typed at your
-  cursor while you speak. Switch apps and the rest is inserted when you stop.
+- **Live typing** (Settings → Speed and typing): words appear at your
+  cursor about 2 seconds after you say them. When you release the key, the text is
+  corrected in place. Click, type or switch apps meanwhile and nothing is deleted:
+  only the missing words are added.
 - **Command mode**: hold **Right ⌃ + Shift**, speak an instruction ("make
   this more formal", "translate to English") — transforms the selected text,
   or writes new text if nothing is selected.

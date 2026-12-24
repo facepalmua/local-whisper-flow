@@ -17,7 +17,13 @@ struct TodayView: View {
                 header
                 nextStep
                 if let c = model.course {
-                    ForEach(Array(c.units.enumerated()), id: \.element.id) { i, unit in unitSection(i, unit) }
+                    let own = model.mistakes?.units.count ?? 0
+                    if own > 0 {
+                        mistakes(Array(c.units.prefix(own)))
+                        Text("The full course").font(Theme.round(20, .heavy)).foregroundStyle(Theme.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(Array(c.units.enumerated().dropFirst(own)), id: \.element.id) { i, unit in unitSection(i, unit, number: i - own + 1) }
                     Text("Finished units stay open. Replay any lesson to keep it fresh.")
                         .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 } else {
@@ -81,14 +87,35 @@ struct TodayView: View {
         }
     }
 
-    private func unitSection(_ i: Int, _ unit: CourseUnit) -> some View {
+    /// The learner's own mistakes, in the order to fix them; one tap starts the next lesson.
+    private func mistakes(_ units: [CourseUnit]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Your top mistakes").font(Theme.round(20, .heavy)).foregroundStyle(Theme.text)
+                Text(model.mistakes?.title ?? "").font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
+            }
+            Card(padding: 6) {
+                VStack(spacing: 0) {
+                    ForEach(Array(units.enumerated()), id: \.element.id) { i, unit in
+                        if i > 0 { Divider().padding(.leading, 58) }
+                        MistakeRow(rank: i + 1, unit: unit, finished: unit.lessons.filter { model.done[$0.id] != nil }.count,
+                                   guide: { guide = unit }) {
+                            if let l = model.nextLesson(in: unit) { playing = Playing(unit: unit, lesson: l) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func unitSection(_ i: Int, _ unit: CourseUnit, number: Int) -> some View {
         let c = Theme.unit(unit.color)
         let finished = unit.lessons.filter { model.done[$0.id] != nil }.count
         return VStack(spacing: 18) {
             HStack(spacing: 14) {
                 Image(systemName: unit.icon).font(.system(size: 22, weight: .bold)).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("UNIT \(i + 1) · \(finished)/\(unit.lessons.count)").font(Theme.round(11)).kerning(0.6)
+                    Text("UNIT \(number) · \(finished)/\(unit.lessons.count)").font(Theme.round(11)).kerning(0.6)
                     Text(unit.title).font(Theme.round(19, .heavy))
                     if let f = model.plan?.focus[unit.id] { Text(f.count).font(Theme.scaled(13)) }
                     else { Text(unit.goal).font(Theme.scaled(13)) }
@@ -121,6 +148,34 @@ struct TodayView: View {
 
     private static let icons = ["ear.fill", "pencil", "puzzlepiece.fill", "mic.fill"]
     private static let sway: [CGFloat] = [0, 62, 38, -34]
+}
+
+struct MistakeRow: View {
+    let rank: Int, unit: CourseUnit, finished: Int
+    let guide: () -> Void, start: () -> Void
+
+    var body: some View {
+        let c = Theme.unit(unit.color)
+        HStack(spacing: 14) {
+            Text("\(rank)").font(Theme.round(16, .heavy)).foregroundStyle(.white)
+                .frame(width: 32, height: 32).background(Circle().fill(c.face))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(unit.title).font(Theme.round(16)).foregroundStyle(Theme.text)
+                Text([unit.count, unit.goal].compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                ForEach(unit.lessons.indices, id: \.self) { Capsule().fill($0 < finished ? Theme.good : Theme.line).frame(width: 14, height: 6) }
+            }
+            .accessibilityElement().accessibilityLabel("\(finished) of \(unit.lessons.count) lessons done")
+            Button(action: guide) { Image(systemName: "book.fill").foregroundStyle(Theme.textMuted).padding(6).contentShape(Rectangle()) }
+                .buttonStyle(.plain).help("Read the rule").accessibilityLabel("Read the rule for \(unit.title)")
+            Button(finished == unit.lessons.count ? "Again" : "Practise", action: start)
+                .buttonStyle(ChunkyButton(face: c.face, edge: c.edge)).accessibilityLabel("Practise \(unit.title)")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 12)
+    }
 }
 
 struct PathNode: View {

@@ -431,7 +431,7 @@ struct SettingsTab: View {
                     Text("Polished: always wait for the model").tag("polished")
                 }
                 Toggle("Type while I'm still speaking", isOn: $settings.liveTyping)
-                Text("Finished phrases appear where your cursor is. If you switch apps, the rest is inserted when you stop.")
+                Text("Words appear at your cursor about 2 seconds after you say them and are corrected when you release the key. Don't click or type until then.")
                     .font(Theme.scaled(13)).foregroundStyle(Theme.textMuted)
                 if let w = orch.history?.medianWait() {
                     LabeledContent("Typical wait after you stop", value: String(format: "%.1f s", w))

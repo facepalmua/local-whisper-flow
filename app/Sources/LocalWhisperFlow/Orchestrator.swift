@@ -100,12 +100,12 @@ final class Orchestrator: ObservableObject {
 
     // MARK: dictation pipeline
 
-    /// Phrases closed so far + live state for the current recording.
-    private var session: DictationSession?
-    private var segmenter = SpeechSegmenter()
-    private var segmentTimer: Timer?
+    /// The recording in progress: phrases, live words, and what was typed so far.
+    private var live: LiveDictation?
+    private var liveTimer: Timer?
     private var typedLive = ""          // text already typed into the target app
-    private var liveBroken = false      // user switched apps: stop typing, paste the rest at the end
+    private var liveBroken = false      // the user clicked, typed or switched apps: hands off their cursor
+    private var inputMonitor: Any?
     private var targetPid: pid_t?
     private var lastActivity = Date.distantPast
     /// Audio of a dictation that failed, so it can be retried instead of lost.
@@ -143,16 +143,16 @@ final class Orchestrator: ObservableObject {
         targetPid = front?.processIdentifier
         typedLive = ""
         liveBroken = false
-        segmenter = SpeechSegmenter()
-        session = makeSession()
-        session?.onText = { [weak self] in self?.textReady($0) }
+        let live = LiveDictation(session: makeSession(), transcribe: liveTranscribe())
+        live.onText = { [weak self] in self?.heard($0, preview: $1) }
+        self.live = live
         recorder.onLevel = { [weak self] level in
             DispatchQueue.main.async { self?.overlay.setLevel(level) }
         }
         do {
             try recorder.start()
         } catch {
-            session = nil
+            self.live = nil
             fail("Mic: \(error.localizedDescription)")
             return
         }
@@ -162,15 +162,26 @@ final class Orchestrator: ObservableObject {
             Task { await whisper.warmUp() }
             if settings.cleanupEnabled { Task { await ollama.warmUp(model: settings.ollamaModel) } }
         }
-        segmentTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.collectPhrases() }
+        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != TextInjector.eventMark else { return }
+            MainActor.assumeIsolated { self?.liveBroken = true }
         }
+        let timer = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.status == .recording else { return }
+                self.live?.tick(self.recorder.snapshot())
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)   // keeps going while a menu is open
+        liveTimer = timer
     }
 
-    private func collectPhrases() {
-        guard status == .recording, let session else { return }
-        let samples = recorder.snapshot()
-        for r in segmenter.advance(samples) { session.add(Array(samples[r])) }
+    /// One quick pass over the phrase being spoken.
+    func liveTranscribe() -> LiveDictation.Transcribe {
+        let s = settings, whisper = whisper
+        return { samples, previous in
+            s.dictated(try await whisper.transcribe(samples: samples, prompt: s.whisperPrompt(previous: previous)).text)
+        }
     }
 
     /// The speech pipeline with the user's settings (also used by `pipetest`).
@@ -185,10 +196,7 @@ final class Orchestrator: ObservableObject {
                 let r = try await whisper.transcribe(samples: samples, prompt: s.whisperPrompt(previous: previous))
                 return (r.text, r.seconds)
             },
-            fix: { text in
-                DictationTransforms.apply(s.glossary.correct(text), replacements: s.replacements,
-                                          snippets: s.snippets, formatting: s.spokenFormatting, trim: false)
-            },
+            fix: s.dictated,
             clean: s.cleanupEnabled ? { text in
                 let r = try await ollama.cleanup(
                     transcript: text, model: s.ollamaModel, appName: app, appStyle: style,
@@ -198,41 +206,51 @@ final class Orchestrator: ObservableObject {
             } : nil)
     }
 
-    /// More text is certain: preview it, and in live mode type what's new at the cursor.
-    private func textReady(_ text: String) {
-        overlay.setPartial(text)
+    /// New words: show them in the pill, and type the certain ones at the cursor.
+    private func heard(_ certain: String, preview: String) {
+        guard status == .recording else { return }
+        overlay.setPartial(preview)
         // Command mode is only an instruction, so nothing may be typed for it.
-        guard settings.liveTyping, status == .recording, !hotkey.commandArmed, !liveBroken else { return }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPid,
-              targetPid != ProcessInfo.processInfo.processIdentifier else { liveBroken = true; return }
-        guard text.hasPrefix(typedLive) else { liveBroken = true; return }
-        if let err = TextInjector.type(String(text.dropFirst(typedLive.count))) {
+        guard settings.liveTyping, !hotkey.commandArmed, !liveBroken, !certain.contains("\n"), certain.count > typedLive.count else { return }
+        guard inTargetApp, targetPid != ProcessInfo.processInfo.processIdentifier else { liveBroken = true; return }
+        if let err = TextInjector.type(String(certain.dropFirst(typedLive.count))) {
             lastError = err
             liveBroken = true
         } else {
-            typedLive = text
+            typedLive = certain
         }
+    }
+
+    private var inTargetApp: Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPid }
+
+    /// May the typed words be corrected? Only if nothing else happened at the cursor.
+    private var canRevise: Bool {
+        !liveBroken && inTargetApp && typedLive.count <= 1500 && TextInjector.isBeforeCursor(typedLive) != false
     }
 
     private func finishDictation(command: Bool) {
         guard status == .recording else { return }
         let released = Date()
-        segmentTimer?.invalidate()
-        collectPhrases()
+        liveTimer?.invalidate()
         let samples = recorder.snapshot()
-        let tail = segmenter.segmentStart
-        let tailVoiced = segmenter.voicedSeconds
-        guard let (wav, _) = recorder.stop(), let session else {
+        guard let (wav, _) = recorder.stop(), let live else {
+            stopWatchingInput()
             status = .idle // too short — ignore silently
             return
         }
-        self.session = nil
+        self.live = nil
         lastActivity = Date()
         status = .transcribing
-        if tailVoiced >= 0.12, tail < samples.count {
-            session.add(Array(samples[tail...]), voicedSeconds: tailVoiced)
+        live.stop(samples)
+        Task {
+            await process(live: live, wav: wav, command: command, released: released)
+            stopWatchingInput()
         }
-        Task { await process(session: session, wav: wav, command: command, released: released) }
+    }
+
+    private func stopWatchingInput() {
+        if let m = inputMonitor { NSEvent.removeMonitor(m) }
+        inputMonitor = nil
     }
 
     /// Run a saved recording again after a failure.
@@ -241,33 +259,34 @@ final class Orchestrator: ObservableObject {
         failedAudio = nil
         typedLive = ""
         liveBroken = true
-        let session = makeSession()
-        var seg = SpeechSegmenter()
-        for r in seg.advance(samples) { session.add(Array(samples[r])) }
-        session.add(Array(samples[seg.segmentStart...]), voicedSeconds: seg.voicedSeconds)
+        let live = LiveDictation(session: makeSession(), transcribe: liveTranscribe())
+        live.stop(samples)
         status = .transcribing
-        Task { await process(session: session, wav: wav, command: false, released: Date()) }
+        Task { await process(live: live, wav: wav, command: false, released: Date()) }
     }
 
-    private func process(session: DictationSession, wav: URL, command: Bool, released: Date) async {
+    private func process(live: LiveDictation, wav: URL, command: Bool, released: Date) async {
         do {
             if command {
-                let out = try await session.finish()
+                let out = try await live.session.finish()
+                // Shift came late and some words were typed: take them back first.
+                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) }
                 try? FileManager.default.removeItem(at: wav)
                 guard !out.raw.isEmpty else { status = .idle; return }
                 await runCommand(instruction: out.raw, sttSeconds: out.sttSeconds)
                 return
             }
-            let out = try await session.finish()
+            let out = try await live.session.finish()
             guard !out.raw.isEmpty else {
+                if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) }
                 try? FileManager.default.removeItem(at: wav)
                 status = .idle
                 return
             }
             var text = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
             var llmSeconds = out.llmSeconds
-            // A list has to be formatted as a whole (not possible once part of it is typed).
-            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", typedLive.isEmpty,
+            // A list has to be formatted as a whole (possible only if the typed words can be replaced).
+            if settings.smartLists, settings.cleanupEnabled, settings.speed != "instant", typedLive.isEmpty || canRevise,
                DictationSession.looksLikeList(out.raw) {
                 status = .cleaning
                 if let r = try? await ollama.cleanup(
@@ -281,16 +300,18 @@ final class Orchestrator: ObservableObject {
             }
 
             status = .injecting
-            // Live mode already typed the first phrases: add only what is missing.
-            let rest = typedLive.isEmpty ? text
-                : out.text.hasPrefix(typedLive) ? String(out.text.dropFirst(typedLive.count)) : ""
-            if rest.isEmpty {
-                lastError = nil
-            } else if let err = TextInjector.inject(rest) {
-                lastError = err // still record history below
+            let problem: String?
+            if typedLive.isEmpty {
+                problem = TextInjector.inject(text)
+            } else if canRevise {
+                // Turn the live words into the cleaned-up text.
+                problem = await TextInjector.apply(TextInjector.edit(from: typedLive, to: text))
             } else {
-                lastError = nil // clear stale errors once injection works again
+                // The cursor has moved: never delete anything, only add what is missing.
+                let rest = String(live.transcript.text.dropFirst(typedLive.count))
+                problem = rest.isEmpty ? nil : TextInjector.inject(rest)
             }
+            lastError = problem // history is still recorded below
             let wait = Date().timeIntervalSince(released)
 
             // Keep the audio so pronunciation can be analyzed later.

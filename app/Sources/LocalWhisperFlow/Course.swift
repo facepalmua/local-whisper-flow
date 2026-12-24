@@ -22,6 +22,13 @@ struct Course: Codable {
         return nil
     }
 
+    /// Lessons made from the user's own mistakes. Private: lives in App Support only.
+    static var personalURL: URL { Settings.appSupportDir.appendingPathComponent("my-mistakes.json") }
+    static func personal(from url: URL = personalURL) -> Course? {
+        guard let d = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Course.self, from: d)
+    }
+
     /// A personal plan decides which unit comes first; units it omits go last.
     func ordered(by plan: PersonalPlan?) -> Course {
         guard let order = plan?.weeks.flatMap(\.units) else { return self }
@@ -48,6 +55,7 @@ struct CourseUnit: Codable, Identifiable, Hashable {
     let rule: String
     let examples: [Pair]
     let lessons: [CourseLesson]
+    var count: String?      // personal units: how often the mistake was heard
 
     struct Pair: Codable, Hashable { let said: String; let better: String }
 }

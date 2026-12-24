@@ -45,6 +45,11 @@ final class Settings: ObservableObject {
         didSet { if glossary.terms != oldValue.terms { glossary.save() } }
     }
 
+    /// Names, replacements and spoken punctuation applied to raw speech.
+    func dictated(_ text: String) -> String {
+        DictationTransforms.apply(glossary.correct(text), replacements: replacements, snippets: snippets, formatting: spokenFormatting, trim: false)
+    }
+
     func whisperPrompt(previous: String = "") -> String {
         // The prompt is English; for other languages it would bias the output.
         language == "uk" ? String(previous.suffix(160)) : glossary.whisperPrompt(extra: customVocabulary, previous: previous)

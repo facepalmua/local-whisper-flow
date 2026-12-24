@@ -43,6 +43,61 @@ enum TextInjector {
         return pb.string(forType: .string)
     }
 
+    /// Marks our own key events, so they aren't mistaken for the user typing.
+    static let eventMark: Int64 = 0x4C5746
+
+    /// What has to change to turn the text already typed into the final text.
+    static func edit(from typed: String, to final: String) -> (delete: Int, insert: String) {
+        let same = zip(typed, final).prefix { $0 == $1 }.count
+        return (typed.count - same, String(final.dropFirst(same)))
+    }
+
+    /// Is `typed` really what stands before the cursor? nil when the app doesn't tell.
+    static func isBeforeCursor(_ typed: String) -> Bool? {
+        var ref: CFTypeRef?
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.3)
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &ref) == .success, let ref,
+              CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+        let field = ref as! AXUIElement
+        var value: CFTypeRef?, selection: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, kAXValueAttribute as CFString, &value) == .success, let all = value as? String, !all.isEmpty,
+              AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, &selection) == .success, let selection,
+              CFGetTypeID(selection) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(selection as! AXValue, .cfRange, &range), range.location >= 0 else { return nil }
+        return matches(typed, field: all, cursor: range.location, selected: range.length)
+    }
+
+    static func matches(_ typed: String, field: String, cursor: Int, selected: Int) -> Bool {
+        func plain(_ s: String) -> String {
+            s.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+        }
+        let units = field.utf16
+        guard selected == 0, cursor <= units.count else { return false }
+        return plain(String(decoding: units.prefix(cursor), as: UTF16.self)).hasSuffix(plain(typed))
+    }
+
+    /// Backspaces over what changed and types the new ending. Off the main thread:
+    /// a long correction takes a moment and must not freeze the app.
+    static func apply(_ e: (delete: Int, insert: String)) async -> String? {
+        guard hasAccessibilityPermission else { return permissionMessage }
+        await Task.detached {
+            guard let src = CGEventSource(stateID: .privateState) else { return }
+            src.userData = eventMark
+            for _ in 0..<e.delete {
+                for down in [true, false] {
+                    let key = CGEvent(keyboardEventSource: src, virtualKey: 51, keyDown: down)
+                    key?.flags = []
+                    key?.post(tap: .cghidEventTap)
+                }
+                usleep(1500)
+            }
+        }.value
+        guard !e.insert.isEmpty else { return nil }
+        return e.insert.count > 60 ? inject(e.insert) : type(e.insert)
+    }
+
     /// Types text straight into the focused field without touching the clipboard.
     /// Flags are cleared on every event, so the held dictation key (⌥/⌃) can't
     /// turn letters into shortcuts. Text with line breaks is pasted instead:
@@ -52,6 +107,7 @@ enum TextInjector {
         if text.contains("\n") { return inject(text) }
         guard pid != nil || hasAccessibilityPermission else { return permissionMessage }
         guard let src = CGEventSource(stateID: .privateState) else { return "Failed to create CGEvent" }
+        src.userData = eventMark
         for unit in chunks(text) {
             for down in [true, false] {
                 guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) else { return "Failed to create CGEvent" }
