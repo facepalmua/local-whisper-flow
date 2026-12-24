@@ -676,6 +676,10 @@ if args.count >= 3, args[1] == "pipetest" {
     }
 }
 
+if args.count >= 3, args[1] == "bench" {
+    runSuite("BENCH") { await Benchmark.run(dir: args[2], filter: args.count >= 4 ? args[3] : "") }
+}
+
 if args.count >= 3, args[1] == "fixtext" {
     print(Settings.shared.glossary.correct(args[2]))
     exit(0)

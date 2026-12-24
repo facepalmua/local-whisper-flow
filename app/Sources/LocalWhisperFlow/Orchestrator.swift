@@ -72,13 +72,14 @@ final class Orchestrator: ObservableObject {
 
         recorder.onLost = { [weak self] in
             MainActor.assumeIsolated {
-                self?.lastError = "The microphone was disconnected. The words before that were kept."
+                self?.micNote = "The microphone was disconnected. The words before that are kept."
                 self?.finishDictation(command: false)
             }
         }
         Task { await startServers() }
     }
 
+    private var micNote: String?
     private var startingServers = false
     private var startProblem: String?
 
@@ -132,7 +133,8 @@ final class Orchestrator: ObservableObject {
     private struct Next {
         let app: NSRunningApplication?
         var started = Date()
-        var released: (command: Bool, samples: Int)?    // the key is up again: how much was spoken
+        var released: Release?      // the key is up again
+        struct Release { let command: Bool, samples: Int, app: pid_t? }
     }
     private var releasePid: pid_t?      // the app in front when the key was released
     private var inputMonitor: Any?
@@ -225,7 +227,7 @@ final class Orchestrator: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)   // keeps going while a menu is open
         liveTimer = timer
-        if let released { finishDictation(command: released.command, only: released.samples) }     // spoken and done meanwhile
+        if let released { finishDictation(command: released.command, earlier: released) }     // spoken and done meanwhile
     }
 
     /// The last text is in place: go on with words that were spoken meanwhile.
@@ -291,19 +293,21 @@ final class Orchestrator: ObservableObject {
         !liveBroken && inTargetApp && typedLive.count <= 1500 && (!checkText || TextInjector.isBeforeCursor(typedLive) != false)
     }
 
-    private func finishDictation(command: Bool, only: Int = .max) {
+    /// `earlier`: the key was released while the last text was still being worked on.
+    private func finishDictation(command: Bool, earlier: Next.Release? = nil) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         guard status == .recording else {
             if let n = next, Date().timeIntervalSince(n.started) < 0.3 {
                 next = nil              // a tap, not speech
                 recorder.discard()
             } else {
-                next?.released = (command, recorder.snapshot().count)
+                next?.released = .init(command: command, samples: recorder.snapshot().count, app: front)
             }
             return
         }
         let released = Date()
         liveTimer?.invalidate()
-        let samples = Array(recorder.snapshot().prefix(only))
+        let samples = Array(recorder.snapshot().prefix(earlier?.samples ?? .max))
         let wav = recorder.stop()?.url
         // No file (full disk) is no reason to drop the words: they are in memory.
         guard wav != nil || samples.count >= 4800, let live else {
@@ -312,7 +316,7 @@ final class Orchestrator: ObservableObject {
             return
         }
         self.live = nil
-        releasePid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        releasePid = earlier.map(\.app) ?? front
         lastActivity = Date()
         status = .transcribing
         if command { live.onText = nil }        // an instruction: nothing more may be typed
@@ -389,7 +393,8 @@ final class Orchestrator: ObservableObject {
             }
 
             status = .injecting
-            var problem: String?, note: String?
+            var problem: String?, note = micNote
+            micNote = nil
             let sameApp = !retry && NSWorkspace.shared.frontmostApplication?.processIdentifier == (typedLive.isEmpty ? releasePid : targetPid)
             switch Delivery.plan(typed: typedLive, spoken: live.transcript.full, final: text, sameApp: sameApp, canRevise: sameApp && canRevise) {
             case .paste(let t), .append(let t):
@@ -453,7 +458,7 @@ final class Orchestrator: ObservableObject {
             status = .injecting
             let sameApp = NSWorkspace.shared.frontmostApplication?.processIdentifier == releasePid
             if sameApp { lastError = TextInjector.inject(result.text) } else { TextInjector.leaveOnClipboard(result.text) }
-            _ = try history?.insert(
+            _ = try? history?.insert(
                 raw: "🗣 \(instruction)" + (selection.map { "\n[on selection: \($0.prefix(80))…]" } ?? ""),
                 cleaned: result.text, appName: targetApp,
                 sttSeconds: sttSeconds, llmSeconds: result.seconds, audioPath: nil

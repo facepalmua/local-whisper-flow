@@ -120,8 +120,10 @@ Menu bar icon → **Open Dashboard**.
 - **Hands-free**: double-tap Right ⌥ or Right ⌃, talk, tap once to stop.
 - **Live typing** (Settings → Speed and typing): words appear at your
   cursor about 2 seconds after you say them. When you release the key, the text is
-  corrected in place. Click, type or switch apps meanwhile and nothing is deleted:
-  only the missing words are added.
+  corrected in place. Click or type meanwhile and nothing is deleted: only the missing
+  words are added. Switch to another app and nothing is typed there: the text waits on
+  the clipboard (⌘V).
+- Press the key again while the last text is still being worked on: the app listens right away.
 - **Command mode**: hold **Right ⌃ + Shift**, speak an instruction ("make
   this more formal", "translate to English") — transforms the selected text,
   or writes new text if nothing is selected.
@@ -204,6 +206,17 @@ SHOW=1 .build/debug/LocalWhisperFlow pipetest a.wav   # real-time pipeline and w
 .build/debug/LocalWhisperFlow lessontest claude       # lesson curation, Opus engine
 # exit 0 on each = every stage passed
 ```
+
+Unit tests (no microphone, windows, servers or personal data) and the benchmark:
+
+```bash
+cd app && ./test.sh
+python3 bench/make-audio.py /tmp/lwf-bench                 # 192 clips: macOS voices, clean, fan, talking, quiet
+.build/release/LocalWhisperFlow bench /tmp/lwf-bench       # one request per clip: word errors and seconds
+LIVE=1 .build/release/LocalWhisperFlow bench /tmp/lwf-bench "a-clean"   # at real speed, through the pipeline
+```
+
+The benchmark uses the running whisper-server. `SHOW=1` prints every clip with an error.
 
 Test audio is generated with macOS TTS (`say`) — see `spike/testdata/`.
 

@@ -204,3 +204,33 @@ struct ServerTests {
         #expect(cancelled, "the useless pass makes room on the server")
     }
 }
+
+struct WhisperTests {
+    @Test func shortClipsUseTheSmallWindow() {
+        #expect(WhisperClient.window(seconds: 3, model: "large-v3-turbo", language: "en") == 768)
+        #expect(WhisperClient.window(seconds: 10.1, model: "large-v3-turbo", language: "en") == nil)
+        #expect(WhisperClient.window(seconds: 3, model: "small", language: "en") == nil, "measured with one model only")
+        #expect(WhisperClient.window(seconds: 3, model: "large-v3-turbo", language: "uk") == nil)
+    }
+
+    @Test func loopsAreNotText() {
+        #expect(WhisperClient.isRunaway(String(repeating: "and then we go ", count: 20), seconds: 9))
+        #expect(WhisperClient.isRunaway(String(repeating: "a b c d ", count: 5), seconds: 1))
+        #expect(!WhisperClient.isRunaway("Please check the staging site before we launch it on Friday.", seconds: 2.4))
+        #expect(!WhisperClient.isRunaway("Yes.", seconds: 0.3))
+        #expect(WhisperClient.isRunaway("Can you call me back? Can you call me back? Can you call me back?", seconds: 2))
+        #expect(!WhisperClient.isRunaway("no no no no", seconds: 1.5))
+        #expect(!WhisperClient.isRunaway("", seconds: 1))
+    }
+}
+
+struct BenchmarkTests {
+    @Test func wordErrors() {
+        let said = Benchmark.words("The plug-in isn’t ready, call me.")
+        #expect(said == ["the", "plugin", "isn't", "ready", "call", "me"])
+        #expect(Benchmark.errors(said, said) == 0)
+        #expect(Benchmark.errors(said, Benchmark.words("the plugin is ready call")) == 2)
+        #expect(Benchmark.errors(said, []) == 6)
+        #expect(Benchmark.errors([], ["a", "b"]) == 2)
+    }
+}
