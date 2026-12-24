@@ -10,6 +10,10 @@ struct SpeechSegmenter {
         var maxSegment = 24.0     // whisper's window is 30 s: force a cut before it
     }
 
+    /// Below this level nothing counts as speech, however quiet the room is. It was 0.006,
+    /// and a soft voice or a far microphone (0.003) was thrown away as silence.
+    static let quietest: Float = 0.0015
+
     let config: Config
     private let frame: Int
     private(set) var segmentStart = 0       // sample index where the open phrase begins
@@ -45,7 +49,7 @@ struct SpeechSegmenter {
             frames.append(level)
             // Floor falls fast and rises slowly, so speech never becomes "noise".
             floor = level < floor ? floor * 0.7 + level * 0.3 : min(floor * 1.002, 0.02)
-            if level > max(floor * 3, 0.006) { voicedFrames += 1; silentRun = 0; lastVoiced = cursor } else { silentRun += 1 }
+            if level > max(floor * 3, Self.quietest) { voicedFrames += 1; silentRun = 0; lastVoiced = cursor } else { silentRun += 1 }
 
             let length = Double(cursor - segmentStart) / Double(config.sampleRate)
             if length >= config.minSegment, voicedSeconds >= 1, Double(silentRun) * 0.03 >= config.pause {
@@ -67,7 +71,7 @@ struct SpeechSegmenter {
         closedVoiceEnd = min(lastVoiced, range.upperBound)
         let carried = max(0, (cursor - segmentStart) / frame)
         frames = Array(frames.suffix(carried))
-        let threshold = max(floor * 3, 0.006)
+        let threshold = max(floor * 3, Self.quietest)
         voicedFrames = frames.filter { $0 > threshold }.count
         silentRun = frames.reversed().prefix { $0 <= threshold }.count
         return range

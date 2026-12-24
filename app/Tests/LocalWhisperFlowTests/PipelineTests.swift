@@ -234,3 +234,33 @@ struct BenchmarkTests {
         #expect(Benchmark.errors([], ["a", "b"]) == 2)
     }
 }
+
+struct SegmenterTests {
+    /// Syllables at `level` (RMS) over room noise, like speech: 0.25 s on, 0.1 s off.
+    func speech(_ seconds: Double, level: Double, noise: Double) -> [Int16] {
+        var rng = SystemRandomNumberGenerator()
+        return (0..<Int(seconds * 16000)).map { i in
+            let on = level > 0 && Double(i % 5600) < 4000
+            let v = (on ? level * 1.414 * sin(Double(i) * 0.08) : 0) + noise * 1.732 * Double.random(in: -1...1, using: &rng)
+            return Int16(max(-1, min(1, v)) * 32767)
+        }
+    }
+    func voiced(_ s: [Int16]) -> Double { var seg = SpeechSegmenter(); _ = seg.advance(s); return seg.voicedSeconds }
+
+    /// A soft voice or a far microphone: whisper reads it well, so it must get there.
+    @Test(arguments: [0.05, 0.01, 0.004, 0.003]) func softSpeechIsSpeech(level: Double) {
+        #expect(voiced(speech(3, level: level, noise: 0.0003)) > 1.2)
+    }
+
+    @Test(arguments: [0.0, 0.0003, 0.001, 0.004, 0.01]) func roomNoiseIsNot(noise: Double) {
+        #expect(voiced(speech(4, level: 0, noise: noise)) < 0.12)
+    }
+
+    @Test func softSpeechIsStillCutAtPauses() {
+        let a = speech(6, level: 0.003, noise: 0.0003) + speech(1, level: 0, noise: 0.0003) + speech(3, level: 0.003, noise: 0.0003)
+        var seg = SpeechSegmenter()
+        let cuts = seg.advance(a)
+        #expect(cuts.count == 1)
+        #expect(cuts.first.map { abs($0.upperBound - Int(6.5 * 16000)) < 8000 } == true)
+    }
+}

@@ -371,6 +371,7 @@ final class Orchestrator: ObservableObject {
                 if !typedLive.isEmpty, canRevise { _ = await TextInjector.apply((typedLive.count, "")) { canRevise(checkText: false) } }
                 if let wav { try? FileManager.default.removeItem(at: wav) }
                 status = .idle
+                overlay.showNote("Heard no words. Is the microphone close enough?")   // not "Done"
                 return
             }
             var text = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
